@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Klang River Watch</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+</head>
+<body>
+  <header>
+    <h1>Klang River Watch</h1>
+    <p>Report and track trash hotspots along the Klang River.</p>
+    <div id="header-actions">
+      <span id="demo-mode-badge">Demo mode: logged hotspots are permanent</span>
+      <button id="btn-dev-sign-in" type="button">Developer Sign In</button>
+      <button id="btn-reset-demo" type="button" hidden>Reset Data</button>
+    </div>
+  </header>
+
+  <nav role="tablist" aria-label="Main navigation">
+    <button type="button" role="tab" data-tab="map" aria-selected="true" aria-controls="tab-map">Hotspot Map</button>
+    <button type="button" role="tab" data-tab="report" aria-selected="false" aria-controls="tab-report">Report Trash</button>
+    <button type="button" role="tab" data-tab="dashboard" aria-selected="false" aria-controls="tab-dashboard">Dashboard</button>
+  </nav>
+
+  <main>
+    <section id="tab-map" role="tabpanel">
+      <h2>Hotspot Map</h2>
+
+      <div>
+        <label for="filter-status">Status</label>
+        <select id="filter-status">
+          <option value="all">All</option>
+          <option value="dirty">Dirty</option>
+          <option value="cleaned">Cleaned</option>
+        </select>
+      </div>
+
+      <div id="hotspot-map">
+        <div id="google-hotspot-map" aria-label="Google Map of Klang River reported hotspots"></div>
+      </div>
+
+      <aside aria-label="Map legend">
+        <h3>Map Legend</h3>
+        <ul>
+          <li>Yellow (Severity 1–2)</li>
+          <li>Orange (Severity 3)</li>
+          <li>Red (Severity 4–5)</li>
+          <li>Green (Cleaned)</li>
+          <li>Pulsing Ring (3+ uncleaned reports within 500 m)</li>
+        </ul>
+      </aside>
+
+      <dialog id="hotspot-dialog">
+        <h3>Hotspot Details</h3>
+        <img id="detail-before-photo" alt="Reported trash">
+
+        <dl>
+          <dt>Severity</dt>
+          <dd id="detail-severity"></dd>
+          <dt>Coordinates</dt>
+          <dd id="detail-coords"></dd>
+          <dt>Timestamp</dt>
+          <dd id="detail-timestamp"></dd>
+          <dt>Notes</dt>
+          <dd id="detail-notes"></dd>
+        </dl>
+
+        <div id="detail-maps-link" hidden>
+          <strong>Google Maps Link:</strong>
+          <a id="detail-open-maps" target="_blank" rel="noopener noreferrer">Open this location in Google Maps</a>
+        </div>
+
+        <label>Optional after photo</label>
+        <div class="photo-actions">
+          <button id="btn-detail-take-photo" type="button">Take Photo</button>
+          <button id="btn-detail-upload-photo" type="button">Upload File</button>
+        </div>
+        <input id="detail-after-photo-camera" type="file" accept="image/*" capture="environment" hidden>
+        <input id="detail-after-photo-upload" type="file" accept="image/*" hidden>
+
+        <button id="btn-mark-cleaned" type="button">Mark as Cleaned</button>
+        <button id="btn-delete-report" type="button" hidden>Delete Report</button>
+        <button id="btn-close-dialog" type="button">Close</button>
+      </dialog>
+    </section>
+
+    <section id="tab-report" role="tabpanel" hidden>
+      <h2>Report Trash</h2>
+
+      <aside id="quick-plot-guide" aria-label="Quick Plot Guide">
+        <h3>Quick Plot Guide — under 10 seconds</h3>
+        <ol>
+          <li>Snap a photo</li>
+          <li>Choose Auto GPS (Fastest) or Manual Pin Drop</li>
+          <li>Tap Submit</li>
+        </ol>
+      </aside>
+
+      <p id="session-streak" aria-live="polite"><strong>Logged this session:</strong> <span id="session-count">0</span></p>
+
+      <form id="report-form">
+        <div>
+          <label>Trash photo</label>
+          <div class="photo-actions">
+            <button id="btn-take-photo" type="button">Take Photo</button>
+            <button id="btn-upload-photo" type="button">Upload File</button>
+          </div>
+          <input id="report-photo-camera" type="file" accept="image/*" capture="environment" hidden>
+          <input id="report-photo-upload" type="file" accept="image/*" hidden>
+          <img id="photo-preview" alt="Trash photo preview" hidden>
+        </div>
+
+        <fieldset>
+          <legend>Choose location method</legend>
+          <div aria-label="Location mode">
+            <button id="btn-location-gps" type="button" aria-pressed="true">Auto GPS (Fastest)</button>
+            <button id="btn-location-map" type="button" aria-pressed="false">Manual Pin Drop</button>
+          </div>
+
+          <label for="report-lat">Latitude</label>
+          <input id="report-lat" name="latitude" type="number" step="any" required>
+
+          <label for="report-lng">Longitude</label>
+          <input id="report-lng" name="longitude" type="number" step="any" required>
+
+          <div id="google-picker-map" aria-label="Manual pin location map"></div>
+          <a id="report-open-maps" target="_blank" rel="noopener noreferrer">View these coordinates in Google Maps</a>
+        </fieldset>
+
+        <div>
+          <label for="report-severity">Severity</label>
+          <input id="report-severity" name="severity" type="range" min="1" max="5" value="3">
+          <output id="severity-output" for="report-severity">3</output>
+        </div>
+
+        <div>
+          <label for="report-notes">Notes</label>
+          <textarea id="report-notes" name="notes" rows="3"></textarea>
+        </div>
+
+        <button type="submit">Submit Report</button>
+        <button id="btn-view-on-map" type="button" hidden>View on Map</button>
+      </form>
+
+      <div id="save-toast" role="status" aria-live="polite" hidden>Saved! Ready for the next spot</div>
+    </section>
+
+    <section id="tab-dashboard" role="tabpanel" hidden>
+      <h2>Dashboard</h2>
+
+      <div>
+        <article>
+          <h3>Total Reports</h3>
+          <p id="stat-total"></p>
+        </article>
+        <article>
+          <h3>Active Hotspots</h3>
+          <p id="stat-active"></p>
+        </article>
+        <article>
+          <h3>Critical Reports</h3>
+          <p id="stat-critical"></p>
+        </article>
+        <article>
+          <h3>Cleaned</h3>
+          <p id="stat-cleaned-pct"></p>
+        </article>
+      </div>
+
+      <section>
+        <h3>Severity Breakdown</h3>
+        <canvas id="severity-chart" width="400" height="240" aria-label="Reports by severity level">
+          Reports by severity level.
+        </canvas>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Severity</th>
+              <th scope="col">Count</th>
+            </tr>
+          </thead>
+          <tbody id="severity-table-body"></tbody>
+        </table>
+      </section>
+
+      <button id="btn-export-csv" type="button">Export CSV</button>
+    </section>
+  </main>
+
+  <dialog id="dev-login-dialog">
+    <form id="dev-login-form">
+      <h2>Developer Sign In</h2>
+      <label for="dev-username">Username</label>
+      <input id="dev-username" type="text" autocomplete="off">
+      <label for="dev-password">Password</label>
+      <input id="dev-password" type="password" autocomplete="off">
+      <p id="dev-login-error" role="alert"></p>
+      <button type="submit">Sign In</button>
+      <button id="btn-dev-cancel" type="button">Cancel</button>
+    </form>
+  </dialog>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" defer></script>
+  <script src="app.js" defer></script>
+</body>
+</html>
