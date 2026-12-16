@@ -2,83 +2,169 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Klang River Watch</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 </head>
-<body>
+<body data-active-tab="home">
   <header>
-    <h1>Klang River Watch</h1>
-    <p>Report and track trash hotspots along the Klang River.</p>
+    <div class="header-brand">
+      <svg class="brand-emblem" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3.5C12.4 9 7 14.1 7 19.2a9 9 0 0 0 18 0C25 14.1 19.6 9 16 3.5Z"></path><path d="M10.5 19c2.1-1.6 3.8 1.6 5.9 0s3.8-1.6 5.9 0M12 23c1.4-1 2.6 1 4 0s2.6-1 4 0"></path></svg>
+      <h1>Klang River Watch</h1>
+      <button id="btn-welcome-guide" type="button" aria-label="Open welcome guide">? Guide</button>
+    </div>
+    <p class="header-subtitle">Klang Basin • Live Field Log</p>
     <div id="header-actions">
-      <span id="demo-mode-badge">Demo mode: logged hotspots are permanent</span>
-      <button id="btn-dev-sign-in" type="button">Developer Sign In</button>
       <button id="btn-reset-demo" type="button" hidden>Reset Data</button>
     </div>
   </header>
 
+  <button id="btn-dev-sign-in" type="button" aria-label="Developer Sign In">Developer Sign In</button>
+
+  <dialog id="welcome-dialog" aria-labelledby="welcome-title">
+    <h2 id="welcome-title">Welcome!</h2>
+    <p class="welcome-message">Welcome to Klang River Watch! This is the site for documentation of any nearby trash found in the Klang River to help conservation methods. Thank you for your cooperation, and we would love to see your involvement in supporting this cause! Here are a few important things to keep in mind before we start:</p>
+    <ul class="welcome-checklist" aria-label="Technical steps before using the app">
+      <li><svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"></path><path d="m9 12 2 2 4-4"></path></svg><span>Turn on Location Services on your phone or computer and tap Allow when your browser asks for location permission (used by Auto GPS).</span></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19h.01"></path></svg><span>Keep Wi-Fi enabled even indoors so your device can get a faster location fix; if GPS drifts near bridges or tall buildings, switch to Manual Pin Drop.</span></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4"></path><path d="M12 14V2m-4 4 4-4 4 4"></path></svg><span>Allow Camera and Photo/File access so you can use Take Photo or Upload File when reporting trash or submitting a required After photo.</span></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M5 4h14v16H5zM9 8h6m-6 4h6m-6 4h3"></path></svg><span>Keep an active internet connection so map tiles load properly.</span></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" fill="none"><rect x="5" y="2" width="14" height="20" rx="2"></rect><path d="M9 18h6"></path></svg><span>Open the site in a full mobile or desktop browser (not an in-app preview pane) so GPS and camera prompts work reliably.</span></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M12 3 3 7l9 4 9-4-9-4Zm-9 9 9 4 9-4M3 17l9 4 9-4"></path></svg><span>Note that submitted demo points are permanent for public users and saved in this browser.</span></li>
+    </ul>
+    <label class="welcome-dismiss-option" for="welcome-dont-show">
+      <input id="welcome-dont-show" type="checkbox">
+      Don't show this again
+    </label>
+    <button id="btn-welcome-start" type="button">Got It, Let's Start</button>
+  </dialog>
+
   <nav role="tablist" aria-label="Main navigation">
-    <button type="button" role="tab" data-tab="map" aria-selected="true" aria-controls="tab-map">Hotspot Map</button>
-    <button type="button" role="tab" data-tab="report" aria-selected="false" aria-controls="tab-report">Report Trash</button>
-    <button type="button" role="tab" data-tab="dashboard" aria-selected="false" aria-controls="tab-dashboard">Dashboard</button>
+    <button id="home-tab" type="button" role="tab" data-tab="home" aria-selected="true" aria-controls="tab-home">Home</button>
+    <button type="button" role="tab" data-tab="map" aria-selected="false" aria-controls="tab-map"><svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" fill="none"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"></path></svg>Hotspot Map</button>
+    <button type="button" role="tab" data-tab="report" aria-selected="false" aria-controls="tab-report"><svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"></path></svg>Report Trash</button>
+    <button type="button" role="tab" data-tab="dashboard" aria-selected="false" aria-controls="tab-dashboard"><svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M3 3v18h18M8 16v-4m5 4V7m5 9v-7"></path></svg>Dashboard</button>
+    <button id="events-tab" type="button" role="tab" data-tab="events" aria-selected="false" aria-controls="tab-events">Events</button>
+    <button id="pollution-tab" type="button" role="tab" data-tab="pollution" aria-selected="false" aria-controls="tab-pollution">Pollution Guide</button>
   </nav>
 
   <main>
-    <section id="tab-map" role="tabpanel">
+    <section id="tab-home" role="tabpanel" aria-labelledby="home-tab">
+      <h2>Home</h2>
+      <!-- HOME_FRAME_SLOT_START -->
+      <div id="home-frame-slot" class="home-frame-demo">
+        <button id="btn-home-contact" type="button" aria-controls="tab-contact">Contact Us</button>
+        <div class="home-hero-content">
+          <h1>OUR RIVER.<br>OUR RESPONSIBILITY.</h1>
+          <p>Sungai Klang has become one of the most polluted rivers in Malaysia. The complexity of ownership of the region, lack of general knowledge, and spilt government authority inevitably lead to its contamination. Help us with your contribution with Klang River Watch.</p>
+          <div class="home-action-grid">
+            <button type="button" data-home-go="map">TRASH HOTSPOT MAP</button>
+            <button type="button" data-home-go="report">REPORT TRASH</button>
+            <button type="button" data-home-go="dashboard">DASHBOARD</button>
+            <button type="button" data-home-go="events">EVENTS</button>
+            <button type="button" data-home-go="pollution">SEE POLLUTION?<br>WHAT TO DO</button>
+            <button type="button" data-open-dialog="welcome-dialog">HOW TO USE THIS APP</button>
+          </div>
+        </div>
+      </div>
+      <!-- HOME_FRAME_SLOT_END -->
+    </section>
+
+    <section id="tab-map" role="tabpanel" hidden>
+      <button type="button" class="compact-home-button" data-home-go="home">Home</button>
       <h2>Hotspot Map</h2>
 
-      <div>
-        <label for="filter-status">Status</label>
-        <select id="filter-status">
-          <option value="all">All</option>
-          <option value="dirty">Dirty</option>
-          <option value="cleaned">Cleaned</option>
-        </select>
+      <div id="map-content-grid">
+        <div class="map-shell">
+          <div class="map-frame">
+            <div id="hotspot-map">
+              <div id="google-hotspot-map" aria-label="MapLibre map of Klang River reported hotspots"></div>
+              <div class="map-overlay map-filter-overlay">
+                <label for="filter-status">Status</label>
+                <select id="filter-status">
+                  <option value="all">All</option>
+                  <option value="dirty">Dirty</option>
+                  <option value="cleaned">Cleaned</option>
+                </select>
+              </div>
+            </div>
+            <div class="map-frame-legend">
+              <aside class="map-legend-overlay" aria-label="Map legend">
+                <h3>Map Legend</h3>
+                <ul>
+                  <li><span class="legend-dot severity-low" aria-hidden="true"></span>Severity 1–2</li>
+                  <li><span class="legend-dot severity-moderate" aria-hidden="true"></span>Severity 3</li>
+                  <li><span class="legend-dot severity-high" aria-hidden="true"></span>Severity 4–5</li>
+                  <li><span class="legend-dot cleaned-dot" aria-hidden="true"></span>Cleaned</li>
+                  <li><span class="legend-dot concentration-dot" aria-hidden="true"></span>Concentration Zone</li>
+                  <li><span class="river-swatch" aria-hidden="true"></span>Klang River</li>
+                </ul>
+              </aside>
+            </div>
+          </div>
+        </div>
+        <aside id="logged-entries-panel" aria-labelledby="logged-entries-heading">
+          <div class="logged-entries-heading-row">
+            <h3 id="logged-entries-heading">Logged Entries</h3>
+            <span id="logged-entries-count" aria-live="polite"></span>
+          </div>
+          <div id="logged-entries-list" aria-label="Logged river reports"></div>
+        </div>
       </div>
-
-      <div id="hotspot-map">
-        <div id="google-hotspot-map" aria-label="Google Map of Klang River reported hotspots"></div>
-      </div>
-
-      <aside aria-label="Map legend">
-        <h3>Map Legend</h3>
-        <ul>
-          <li>Yellow (Severity 1–2)</li>
-          <li>Orange (Severity 3)</li>
-          <li>Red (Severity 4–5)</li>
-          <li>Green (Cleaned)</li>
-          <li>Pulsing Ring (3+ uncleaned reports within 500 m)</li>
-        </ul>
-      </aside>
 
       <dialog id="hotspot-dialog">
         <h3>Hotspot Details</h3>
-        <img id="detail-before-photo" alt="Reported trash">
+
+        <div class="detail-photo-grid">
+          <div>
+            <strong>Before</strong>
+            <img id="detail-before-photo" alt="Reported trash">
+          </div>
+          <div>
+            <strong>After</strong>
+            <img id="detail-after-photo-preview" alt="Cleaned trash spot" hidden>
+          </div>
+        </div>
 
         <dl>
+          <dt>Issue category</dt>
+          <dd id="detail-category"></dd>
           <dt>Severity</dt>
           <dd id="detail-severity"></dd>
+          <dt>Severity assessment</dt>
+          <dd id="detail-severity-reason"></dd>
+          <dt>Assessment source</dt>
+          <dd id="detail-severity-source"></dd>
           <dt>Coordinates</dt>
           <dd id="detail-coords"></dd>
-          <dt>Timestamp</dt>
-          <dd id="detail-timestamp"></dd>
           <dt>Notes</dt>
           <dd id="detail-notes"></dd>
+          <dt>Date published</dt>
+          <dd id="detail-date-published"></dd>
+          <dt>Concentration zone</dt>
+          <dd id="detail-concentration"></dd>
         </dl>
+
+        <aside id="detail-government-contacts" class="government-contacts" aria-live="polite"></aside>
 
         <div id="detail-maps-link" hidden>
           <strong>Google Maps Link:</strong>
           <a id="detail-open-maps" target="_blank" rel="noopener noreferrer">Open this location in Google Maps</a>
         </div>
 
-        <label>Optional after photo</label>
+        <p class="field-label">Required after photo to mark as cleaned</p>
         <div class="photo-actions">
-          <button id="btn-detail-take-photo" type="button">Take Photo</button>
-          <button id="btn-detail-upload-photo" type="button">Upload File</button>
+          <button id="btn-detail-take-photo" type="button"><svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M14 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8l-5-4h-2Z"></path><circle cx="12" cy="13" r="3"></circle><path d="m8 4-1 3"></path></svg>Take Photo</button>
+          <button id="btn-detail-upload-photo" type="button"><svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M12 16V4m-4 4 4-4 4 4"></path><path d="M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"></path></svg>Upload File</button>
         </div>
         <input id="detail-after-photo-camera" type="file" accept="image/*" capture="environment" hidden>
         <input id="detail-after-photo-upload" type="file" accept="image/*" hidden>
+
+        <p id="detail-after-photo-error" class="validation-message" role="alert" hidden>Please attach an After photo using Take Photo or Upload File before marking this spot as cleaned.</p>
 
         <button id="btn-mark-cleaned" type="button">Mark as Cleaned</button>
         <button id="btn-delete-report" type="button" hidden>Delete Report</button>
@@ -87,14 +173,17 @@
     </section>
 
     <section id="tab-report" role="tabpanel" hidden>
+      <button type="button" class="compact-home-button" data-home-go="home">Home</button>
       <h2>Report Trash</h2>
 
       <aside id="quick-plot-guide" aria-label="Quick Plot Guide">
-        <h3>Quick Plot Guide — under 10 seconds</h3>
+        <h3>Log an Entry</h3>
         <ol>
-          <li>Snap a photo</li>
-          <li>Choose Auto GPS (Fastest) or Manual Pin Drop</li>
-          <li>Tap Submit</li>
+          <li>Take or upload a photo — a photo is required.</li>
+          <li>Confirm the issue category.</li>
+          <li>Set your location with Auto GPS or Manual Pin Drop; confirm latitude and longitude.</li>
+          <li>Review the automatic severity assessment, or choose a severity level yourself.</li>
+          <li>Add optional notes, then tap Submit Report.</li>
         </ol>
       </aside>
 
@@ -102,21 +191,34 @@
 
       <form id="report-form">
         <div>
-          <label>Trash photo</label>
+          <p class="field-label">Trash photo</p>
           <div class="photo-actions">
-            <button id="btn-take-photo" type="button">Take Photo</button>
-            <button id="btn-upload-photo" type="button">Upload File</button>
+            <button id="btn-take-photo" type="button"><svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M14 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8l-5-4h-2Z"></path><circle cx="12" cy="13" r="3"></circle><path d="m8 4-1 3"></path></svg>Take Photo</button>
+            <button id="btn-upload-photo" type="button"><svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M12 16V4m-4 4 4-4 4 4"></path><path d="M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"></path></svg>Upload File</button>
           </div>
+          <p class="photo-framing-hint">Step back 2–3 meters so the water and riverbank around the trash are visible.</p>
           <input id="report-photo-camera" type="file" accept="image/*" capture="environment" hidden>
           <input id="report-photo-upload" type="file" accept="image/*" hidden>
           <img id="photo-preview" alt="Trash photo preview" hidden>
         </div>
 
+        <div class="category-field">
+          <label for="report-category">Issue Category</label>
+          <select id="report-category" name="category">
+            <option value="industrial-discharge">Industrial chemical discharge, oil slick, or sudden water change (Most Urgent)</option>
+            <option value="construction-silt">Construction site muddy silt runoff / sediment plume</option>
+            <option value="floating-trash" selected>Floating trash buildup or clogged log boom</option>
+            <option value="sewage-overflow">Sewage manhole overflow or septic leak</option>
+            <option value="bank-dumping">Riverbank illegal dumping or clogged roadside drain</option>
+          </select>
+          <aside id="report-government-contacts" class="government-contacts" aria-live="polite"></aside>
+        </div>
+
         <fieldset>
           <legend>Choose location method</legend>
           <div aria-label="Location mode">
-            <button id="btn-location-gps" type="button" aria-pressed="true">Auto GPS (Fastest)</button>
-            <button id="btn-location-map" type="button" aria-pressed="false">Manual Pin Drop</button>
+            <button id="btn-location-gps" type="button" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" fill="none"><circle cx="12" cy="12" r="8"></circle><circle cx="12" cy="12" r="2"></circle><path d="M12 2v2m0 16v2M2 12h2m16 0h2"></path></svg>Auto GPS (Fastest)</button>
+            <button id="btn-location-map" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"></path><circle cx="12" cy="10" r="2.5"></circle></svg>Manual Pin Drop</button>
           </div>
 
           <label for="report-lat">Latitude</label>
@@ -125,14 +227,33 @@
           <label for="report-lng">Longitude</label>
           <input id="report-lng" name="longitude" type="number" step="any" required>
 
+          <p id="report-jurisdiction-status" class="jurisdiction-indicator">Pin a location on the map or use GPS to detect Selangor vs. WP Kuala Lumpur and load the matching reporting steps.</p>
+          <span id="report-jurisdiction" class="jurisdiction-pill" hidden></span>
+
           <div id="google-picker-map" aria-label="Manual pin location map"></div>
-          <a id="report-open-maps" target="_blank" rel="noopener noreferrer">View these coordinates in Google Maps</a>
         </fieldset>
 
-        <div>
-          <label for="report-severity">Severity</label>
-          <input id="report-severity" name="severity" type="range" min="1" max="5" value="3">
-          <output id="severity-output" for="report-severity">3</output>
+        <div class="severity-control">
+          <label id="severity-label">Severity <span class="subtle-required-asterisk" aria-hidden="true">*</span></label>
+          <input id="report-severity" name="severity" type="hidden" min="1" max="5" value="">
+          <div id="manual-severity-panel" class="manual-severity-panel" role="group" aria-label="Choose severity">
+            <button type="button" class="manual-severity-button severity-level-1" data-severity="1" aria-pressed="false">1<br>Low</button>
+            <button type="button" class="manual-severity-button severity-level-2" data-severity="2" aria-pressed="false">2<br>Minor</button>
+            <button type="button" class="manual-severity-button severity-level-3" data-severity="3" aria-pressed="false">3<br>Moderate</button>
+            <button type="button" class="manual-severity-button severity-level-4" data-severity="4" aria-pressed="false">4<br>High</button>
+            <button type="button" class="manual-severity-button severity-level-5" data-severity="5" aria-pressed="false">5<br>Critical</button>
+          </div>
+          <section id="severity-assessment" class="severity-assessment" aria-labelledby="severity-label" aria-live="polite">
+            <h3>Severity Assessment</h3>
+            <p id="severity-assessment-status">Attach a photo to evaluate severity</p>
+            <div class="severity-assessment-result" hidden>
+              <span id="severity-badge" class="severity-badge"></span>
+              <span id="severity-confidence"></span>
+              <output id="severity-output" for="report-severity"></output>
+            </div>
+            <p id="severity-reason" class="severity-reason" hidden></p>
+            <button id="btn-reanalyze-severity" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"></path></svg>Re-analyze</button>
+          </section>
         </div>
 
         <div>
@@ -147,7 +268,19 @@
       <div id="save-toast" role="status" aria-live="polite" hidden>Saved! Ready for the next spot</div>
     </section>
 
+    <aside id="dev-vision-settings" class="dev-vision-settings" hidden aria-label="Developer vision API settings">
+      <label for="dev-vision-api-key">Optional Gemini Vision API key</label>
+      <p>Stored only in this browser. Leave blank to use local photo analysis.</p>
+      <div>
+        <input id="dev-vision-api-key" type="password" autocomplete="new-password" placeholder="Paste API key to configure cloud evaluation">
+        <button id="btn-save-vision-key" type="button">Save Key</button>
+        <button id="btn-clear-vision-key" type="button">Use Local Evaluation</button>
+      </div>
+      <p id="dev-vision-key-status" role="status" aria-live="polite"></p>
+    </aside>
+
     <section id="tab-dashboard" role="tabpanel" hidden>
+      <button type="button" class="compact-home-button" data-home-go="home">Home</button>
       <h2>Dashboard</h2>
 
       <div>
@@ -170,6 +303,102 @@
       </div>
 
       <section>
+
+      <section id="tab-events" role="tabpanel" aria-labelledby="events-tab" hidden>
+        <button type="button" class="compact-home-button" data-home-go="home">Home</button>
+        <h2 id="events-title">River Events</h2>
+        <div id="events-content" aria-label="Upcoming river events">
+          <a class="event-card event-card--featured" href="https://www.klangriverfestival.com" target="_blank" rel="noopener noreferrer">
+            <video class="event-card-media" src="./event-1.mov" autoplay loop muted playsinline preload="auto"></video>
+            <div class="event-card-copy">
+              <h3>Klang River Festival</h3>
+              <p>Theme: Activating Habitat — People, Habitat, and Culture. Installations, exhibitions, performances, film screenings, and workshops along the riverside.</p>
+              <span class="event-card-link-cue">Visit klangriverfestival.com ↗</span>
+            </div>
+          </a>
+        </div>
+      </section>
+
+      <section id="tab-pollution" role="tabpanel" aria-labelledby="pollution-tab" hidden>
+        <button type="button" class="compact-home-button" data-home-go="home">Home</button>
+        <h2 id="pollution-title">See Pollution? What to Do</h2>
+        <p class="guide-intro">Stay on safe, public ground. Record what you can without touching the water or approaching an unknown discharge. Use the matching steps below, then submit a report with a location and photos when safe.</p>
+
+        <section class="pollution-guide-section" aria-labelledby="guide-first-steps">
+          <h3 id="guide-first-steps">First steps for any incident</h3>
+          <ol>
+            <li>Keep well away from unknown liquids, fumes, dead fish, fast-moving water, and unstable banks. Do not enter the river or handle suspected waste.</li>
+            <li>Note the time, GPS location, nearest bridge, road, or LRT station, water color and odor, weather, and whether the flow is ongoing.</li>
+            <li>From a safe distance, take clear photos of the source and its path into the river. Do not trespass or put yourself at risk.</li>
+            <li>Choose the closest issue type below. For an active chemical discharge, call the listed hotline promptly, then submit the online report with timestamped GPS photos.</li>
+            <li>Use Report Trash in this app to log the location and category. Select the correct jurisdiction; the report form can detect it from your pin or GPS and lets you switch it manually.</li>
+          </ol>
+        </section>
+
+        <div class="pollution-guide-grid">
+          <article class="pollution-guide-section">
+            <h3>1. Industrial chemical discharge, oil slick, or sudden water change — Most Urgent</h3>
+            <p>Watch for black, milky, fluorescent, or reddish-brown water; a rainbow oil sheen or abnormal foam; a strong chemical or diesel odor; or dead fish. Keep clear. Call 24-hour hotlines first so a Rapid Response Team (RRT) can collect water samples before runoff disperses, then file online with timestamped GPS photos.</p>
+            <ul>
+              <li><strong>WP Kuala Lumpur:</strong> Call the DOE / JAS 24/7 toll-free pollution hotline <a href="tel:1800882727">1-800-88-2727</a> first (2727 spells ASAS / Alam Sekitar). For office-hours follow-up, call DOE Putrajaya HQ at <a href="tel:+60388712000">03-8871 2000</a> or <a href="tel:+60388712200">03-8871 2200</a>, then file at <a href="https://eaduan.doe.gov.my/" target="_blank" rel="noopener noreferrer">DOE eAduan</a> under the Environmental Quality Act 1974. If workshop or restaurant waste oil entered municipal drains, also report to <a href="https://dbkl.spab.gov.my/" target="_blank" rel="noopener noreferrer">DBKL</a>.</li>
+              <li><strong>Selangor:</strong> Call DOE / JAS 24/7 toll-free <a href="tel:1800882727">1-800-88-2727</a> and file at <a href="https://eaduan.doe.gov.my/" target="_blank" rel="noopener noreferrer">DOE eAduan</a>. Also alert LUAS at <a href="https://www.luas.gov.my/" target="_blank" rel="noopener noreferrer">LUAS — Aduan Pencemaran</a> or <a href="https://selangor.spab.gov.my/" target="_blank" rel="noopener noreferrer">Selangor public complaints (select LUAS)</a>; LUAS HQ <a href="tel:+60355111800">03-5511 1800</a> is Mon–Fri office hours only (LUAS has no separate 24-hour 1-800 hotline). For raw-water odor, call Air Selangor’s staffed 24/7 hotline <a href="tel:15300">15300</a>. Outside LUAS office hours, use DOE <a href="tel:1800882727">1-800-88-2727</a> or Air Selangor <a href="tel:15300">15300</a>.</li>
+            </ul>
+          </article>
+
+          <article class="pollution-guide-section">
+            <h3>2. Construction site muddy silt runoff / sediment plume</h3>
+            <p>Thick yellow muddy water discharging from an outfall during dry weather or light rain may indicate a missing silt trap or direct excavation pumping.</p>
+            <ul>
+              <li><strong>WP Kuala Lumpur:</strong> Report to Federal JPS / DID through the <a href="https://petra.spab.gov.my/" target="_blank" rel="noopener noreferrer">PETRA portal (select Jabatan Pengairan dan Saliran (JPS))</a> or call its office-hours-only Federal HQ line <a href="tel:+60342895505">03-4289 5505</a> (Mon–Fri, 8:00 AM–5:00 PM); JPS WP KL branch: <a href="tel:+60326161400">03-2616 1400</a> (office hours). Report site sediment-control violations to <a href="https://dbkl.spab.gov.my/" target="_blank" rel="noopener noreferrer">DBKL</a>.</li>
+              <li><strong>Selangor:</strong> Submit through <a href="https://selangor.spab.gov.my/" target="_blank" rel="noopener noreferrer">Selangor public complaints</a>, selecting JPS Selangor and the local council (PBT: MBPJ, MBSJ, MBSA, etc.) to inspect site drainage permits. JPS Selangor branch: <a href="tel:+60355447376">03-5544 7376</a> (office hours only).</li>
+            </ul>
+          </article>
+
+          <article class="pollution-guide-section">
+            <h3>3. Floating trash buildup or clogged log boom</h3>
+            <p>Look for plastic bottles, foam boxes, logs, and household waste piling against bridge piers or log booms. Include the buildup’s extent and whether it is blocking flow.</p>
+            <ul>
+              <li><strong>WP Kuala Lumpur:</strong> Report to JPS through the <a href="https://petra.spab.gov.my/" target="_blank" rel="noopener noreferrer">PETRA portal (select JPS)</a>, call Federal HQ <a href="tel:+60342895505">03-4289 5505</a> (Mon–Fri, 8:00 AM–5:00 PM only) or JPS WP KL <a href="tel:+60326161400">03-2616 1400</a> (office hours), or email <a href="mailto:pro@water.gov.my">pro@water.gov.my</a>. For River of Life walkways or steps, also report at <a href="https://dbkl.spab.gov.my/" target="_blank" rel="noopener noreferrer">DBKL</a>.</li>
+              <li><strong>Selangor:</strong> Submit coordinates and photos at <a href="https://selangor.spab.gov.my/" target="_blank" rel="noopener noreferrer">Selangor public complaints</a>, selecting JPS Selangor so JPS Selangor and Landasan Lumayan / Selangor Maritime Gateway can dispatch cleanup boats; JPS Selangor office-hours line: <a href="tel:+60355447376">03-5544 7376</a>.</li>
+            </ul>
+          </article>
+
+          <article class="pollution-guide-section">
+            <h3>4. Sewage manhole overflow or septic leak</h3>
+            <p>Grey-black wastewater, toilet paper residue, or a strong sewer odor overflowing from a riverbank manhole may indicate a sewage or septic leak. Do not touch the discharge.</p>
+            <ul>
+              <li><strong>Both WP Kuala Lumpur and Selangor:</strong> This issue is handled by Indah Water Konsortium (IWK). Call its 24-hour toll-free hotline <a href="tel:1800883495">1-800-88-3495</a> or submit through <a href="https://www.iwk.com.my/" target="_blank" rel="noopener noreferrer">IWK Customer Care</a> with coordinates and photos.</li>
+            </ul>
+          </article>
+
+          <article class="pollution-guide-section">
+            <h3>5. Riverbank illegal dumping or clogged roadside drain / longkang</h3>
+            <p>Report trash dumped on riverbanks or park paths, or food and construction waste thrown into street drains. Share the precise location and, if safe, the direction water is flowing.</p>
+            <ul>
+              <li><strong>Shared app:</strong> PBTCare (KPKT, formerly i-Tegur) auto-routes reports by GPS on Malaysian app stores.</li>
+              <li><strong>WP Kuala Lumpur:</strong> Submit without registration at <a href="https://dbkl.spab.gov.my/" target="_blank" rel="noopener noreferrer">DBKL public complaints</a> or call its 24-hour call center at <a href="tel:1800883255">1-800-88-3255</a>.</li>
+              <li><strong>Selangor:</strong> Submit at <a href="https://selangor.spab.gov.my/" target="_blank" rel="noopener noreferrer">Selangor public complaints</a>, selecting the matching local council (MBPJ, MBSJ, MBSA, MPAJ, MPKj, or MBDK).</li>
+            </ul>
+          </article>
+        </div>
+
+        <section class="pollution-guide-section guide-reference" aria-labelledby="guide-reference-title">
+          <h3 id="guide-reference-title">Quick reference by jurisdiction</h3>
+          <div class="guide-table-scroll" tabindex="0" aria-label="Scrollable quick reference table">
+            <table>
+              <thead><tr><th scope="col">Issue</th><th scope="col">WP Kuala Lumpur</th><th scope="col">Selangor</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Industrial discharge / oil</th><td>DOE / JAS 24/7 <a href="tel:1800882727">1-800-88-2727</a>; office-hours DOE HQ <a href="tel:+60388712000">03-8871 2000</a> / <a href="tel:+60388712200">03-8871 2200</a>; DBKL for city drains.</td><td>DOE / JAS 24/7 <a href="tel:1800882727">1-800-88-2727</a>; LUAS office hours <a href="tel:+60355111800">03-5511 1800</a>; Air Selangor 24/7 <a href="tel:15300">15300</a> for raw-water odor.</td></tr>
+                <tr><th scope="row">Construction silt</th><td>Federal JPS HQ <a href="tel:+60342895505">03-4289 5505</a> (Mon–Fri, 8 AM–5 PM); JPS WP KL <a href="tel:+60326161400">03-2616 1400</a>; PETRA / DBKL.</td><td>JPS Selangor <a href="tel:+60355447376">03-5544 7376</a>; Selangor complaints: select JPS Selangor and local council (PBT).</td></tr>
+                <tr><th scope="row">Floating trash</th><td>JPS / PETRA; Federal HQ <a href="tel:+60342895505">03-4289 5505</a> (Mon–Fri, 8 AM–5 PM); JPS WP KL <a href="tel:+60326161400">03-2616 1400</a>; DBKL for River of Life.</td><td>JPS Selangor <a href="tel:+60355447376">03-5544 7376</a> (office hours); Selangor complaints for cleanup dispatch.</td></tr>
+                <tr><th scope="row">Sewage / septic leak</th><td>IWK, 24-hour <a href="tel:1800883495">1-800-88-3495</a>.</td><td>IWK, 24-hour <a href="tel:1800883495">1-800-88-3495</a>.</td></tr>
+                <tr><th scope="row">Dumping / blocked drain</th><td>DBKL, 24-hour <a href="tel:1800883255">1-800-88-3255</a>.</td><td>Selangor complaints: select the matching local council (PBT); PBTCare GPS app.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="guide-note"><strong>Phone access and hours:</strong> Malaysian 1-800-88-XXXX toll-free lines work only from local Malaysian SIM cards (for example Maxis, CelcomDigi, or U Mobile); foreign numbers on international roaming are usually blocked. From a roaming SIM, dial a +60 3 landline instead, such as DOE Putrajaya HQ <a href="tel:+60388712000">+60 3-8871 2000</a>. JPS and LUAS office lines are unstaffed after 5:00 PM and on weekends; LUAS has no separate 24-hour 1-800 line. For urgent river anomalies at night or on weekends, call DOE 24/7 <a href="tel:1800882727">1-800-88-2727</a>; in Selangor raw-water odor call Air Selangor 24/7 <a href="tel:15300">15300</a>; in WP Kuala Lumpur call DBKL 24/7 <a href="tel:1800883255">1-800-88-3255</a>. IWK’s sewerage hotline <a href="tel:1800883495">1-800-88-3495</a> is 24/7. Include timestamped GPS photos or a short video, nearest bridge or LRT station (e.g., Masjid Jamek, Mid Valley, Puchong), discharge color and odor, and whether flow is ongoing.</p>
+        </section>
+      </section>
         <h3>Severity Breakdown</h3>
         <canvas id="severity-chart" width="400" height="240" aria-label="Reports by severity level">
           Reports by severity level.
@@ -187,7 +416,17 @@
 
       <button id="btn-export-csv" type="button">Export CSV</button>
     </section>
+
+    <section id="tab-contact" role="tabpanel" aria-labelledby="contact-title" hidden>
+      <button type="button" class="compact-home-button" data-home-go="home">Home</button>
+      <h2 id="contact-title">Contact Us</h2>
+      <div class="contact-message-card">
+        <p id="contact-message" aria-live="polite"></p>
+      </div>
+    </section>
   </main>
+
+  <div id="storage-warning" class="storage-warning" role="status" aria-live="polite" hidden></div>
 
   <dialog id="dev-login-dialog">
     <form id="dev-login-form">
