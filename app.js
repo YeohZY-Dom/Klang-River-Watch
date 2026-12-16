@@ -1232,4 +1232,15 @@
     $("welcome-dialog").showModal();
   }
   switchTab("home");
+
+  window.addEventListener("load", () => {
+    const isSecureOrigin = location.protocol === "https:"
+      || location.hostname === "localhost"
+      || location.hostname === "127.0.0.1";
+    if ("serviceWorker" in navigator && isSecureOrigin) {
+      navigator.serviceWorker.register("./sw.js").catch((error) => {
+        console.warn("Service worker registration failed:", error);
+      });
+    }
+  });
 })();
