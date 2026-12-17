@@ -39,6 +39,115 @@
   let rawFile = null;
   let currentPreviewObjectUrl = "";
 
+    const SUPABASE_URL = "https://pbtmhopbnagkjhzecxqb.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_blr94wxkjjQIRDRv-J_auw_Vp-J-X3X";
+  const SUPABASE_BUCKET = "report-photos";
+
+  function isCloudConfigured() {
+    return (
+      SUPABASE_URL.startsWith("https://") &&
+      !SUPABASE_URL.includes("YOUR_PROJECT_ID") &&
+      SUPABASE_ANON_KEY.length > 10
+    );
+  }
+
+  function supabaseHeaders(extra = {}) {
+    const headers = { apikey: SUPABASE_ANON_KEY, ...extra };
+    if (SUPABASE_ANON_KEY.startsWith("eyJ")) {
+      headers.Authorization = `Bearer ${SUPABASE_ANON_KEY}`;
+    }
+    return headers;
+  }
+
+  function shrinkDataUrl(dataUrl, maxSide = 960, quality = 0.68) {
+    return new Promise((resolve) => {
+      if (!dataUrl || !dataUrl.startsWith("data:image/")) {
+        resolve(dataUrl || "");
+        return;
+      }
+      const img = new Image();
+      img.onerror = () => resolve(dataUrl);
+      img.onload = () => {
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.src = dataUrl;
+    });
+  }
+
+  async function uploadDataUrlIfNeeded(dataUrl, filePrefix) {
+    if (!dataUrl || !dataUrl.startsWith("data:image/")) return dataUrl || "";
+    const compact = await shrinkDataUrl(dataUrl);
+    const blob = await (await fetch(compact)).blob();
+    const path = `${filePrefix}-${Date.now()}.jpg`;
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${SUPABASE_BUCKET}/${path}`, {
+      method: "POST",
+      headers: supabaseHeaders({ "Content-Type": "image/jpeg", "x-upsert": "true" }),
+      body: blob
+    });
+    if (!res.ok) throw new Error(`Photo upload failed (${res.status})`);
+    return `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_BUCKET}/${path}`;
+  }
+
+  async function syncReportToCloud(report) {
+    if (!isCloudConfigured() || !report) return;
+    report.beforePhoto = await uploadDataUrlIfNeeded(report.beforePhoto, `${report.id}-before`);
+    report.afterPhoto = await uploadDataUrlIfNeeded(report.afterPhoto, `${report.id}-after`);
+
+    const row = {
+      id: String(report.id),
+      timestamp: Number(report.timestamp) || Date.now(),
+      status: String(report.status || "uncleaned"),
+      category: String(report.category || "floating-trash"),
+      severity: Number(report.severity) || 1,
+      severityReason: String(report.severityReason || ""),
+      severitySource: String(report.severitySource || "auto-pixel"),
+      beforePhoto: String(report.beforePhoto || ""),
+      afterPhoto: String(report.afterPhoto || ""),
+      lat: Number(report.lat),
+      lng: Number(report.lng),
+      notes: String(report.notes || "")
+    };
+
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/reports?on_conflict=id`, {
+      method: "POST",
+      headers: supabaseHeaders({
+        "Content-Type": "application/json",
+        Prefer: "resolution=merge-duplicates,return=minimal"
+      }),
+      body: JSON.stringify(row)
+    });
+    if (!res.ok) throw new Error(`Report save failed (${res.status})`);
+    try {
+      localStorage.setItem("klangRiverWatchReports", JSON.stringify(reports));
+    } catch (_) {}
+  }
+
+  async function loadReportsFromCloud() {
+    if (!isCloudConfigured()) return;
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/reports?select=*&order=timestamp.desc`, {
+        headers: supabaseHeaders()
+      });
+      if (!res.ok) return;
+      const rows = await res.json();
+      if (!Array.isArray(rows)) return;
+      reports = rows.filter((r) => Math.abs(Number(r.lat)) > 1 || Math.abs(Number(r.lng)) > 1);
+      try {
+        localStorage.setItem("klangRiverWatchReports", JSON.stringify(reports));
+      } catch (_) {}
+      if (typeof renderHotspotMap === "function") renderHotspotMap();
+      if (typeof updateDashboard === "function") updateDashboard();
+    } catch (_) {}
+  }
+
+
   const isDeveloperAuthenticated = () => sessionStorage.getItem(DEV_SESSION_KEY) === "active";
 
   function updateDeveloperControls() {
@@ -786,6 +895,7 @@ function addCleanedZoneLayer() {
     });
   }
 function renderHotspotMap() {
+    loadReportsFromCloud();
   const filter = $("filter-status").value;
   renderLoggedEntries(filter);
   if (!hotspotMap) return;
@@ -1272,6 +1382,7 @@ if (cleanedSource) cleanedSource.setData(cleanedData);
       delete report.cleanedPhoto;
       delete report.cleanedAt;
       localStorage.setItem("klangRiverWatchReports", JSON.stringify(reports));
+      syncReportToCloud(report).catch(() => {});
       renderHotspotMap();
       if (typeof updateDashboard === "function") updateDashboard();
       openHotspotDialog(report);
@@ -1691,6 +1802,7 @@ if (cleanedSource) cleanedSource.setData(cleanedData);
     $("btn-view-on-map").hidden = false;
     renderHotspotMap();
     updateDashboard();
+    syncReportToCloud(report).catch(() => {});
     resetReportScreen();
   });
   $("btn-location-gps").addEventListener("click", () => {
@@ -1747,6 +1859,7 @@ if (cleanedSource) cleanedSource.setData(cleanedData);
     $("hotspot-dialog").close();
     renderHotspotMap();
     updateDashboard();
+    syncReportToCloud(report).catch(() => {});
   });
   $("btn-delete-report").addEventListener("click", () => {
     if (!isDeveloperAuthenticated()) return;
