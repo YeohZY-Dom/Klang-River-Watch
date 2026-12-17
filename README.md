@@ -20,16 +20,19 @@ The project aims to raise awareness and help people and officials help solve the
 # How to use this app
 
 This app is a PWA. Follow the steps for your mobile browser below:
+
 Safari (iPhone / iPad):
 1. Open the GitHub Pages link tailored to this project (https://yeohzy-dom.github.io/Klang-River-Watch/)
 2. Tap the Share icon (bottom bar on iPhone, top right on iPad)
 3. Scroll and find "Add to Home Screen"
 4. Tap "Add to Home Screen", then tap "Add" in the top-right corner
+
 Chrome:
 1. Open the GitHub Pages link tailored to this project
 2. On Android, tap the three-dot menu in the top right; on iPhone or iPad, tap the Share icon in the address bar
 3. Tap "Add to Home screen" (or "Install app" on Android)
 4. Tap "Add" or "Install" to confirm
+
 Microsoft Edge:
 1. Open the GitHub Pages link tailored to this project
 2. On Android, open the Edge menu; on iPhone or iPad, open the Share menu
