@@ -2534,3 +2534,109 @@ nav[role="tablist"] [role="tab"]:active,
     scroll-behavior: auto !important;
   }
 }
+
+.brand-icon {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  display: block;
+  flex-shrink: 0;
+}
+details.logged-entry-guidance-details {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-top: 8px;
+  padding: 0;
+  background: transparent;
+  color: #e6f1f5;
+  border: 0;
+}
+
+details.logged-entry-guidance-details > summary {
+  color: #7dd3fc;
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.4;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+details.logged-entry-guidance-details[open] > summary {
+  margin-bottom: 6px;
+}
+
+details.logged-entry-guidance-details .logged-entry-contacts,
+details.logged-entry-guidance-details .logged-entry-contacts * {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  color: #e6f1f5 !important;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+details.logged-entry-guidance-details .logged-entry-contacts {
+  display: block;
+  padding: 8px 0 2px !important;
+  margin: 0 !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.16) !important;
+}
+
+details.logged-entry-guidance-details .contact-card-heading h3,
+details.logged-entry-guidance-details .logged-entry-contacts h4 {
+  font-size: 0.9rem;
+  line-height: 1.35;
+  margin: 0 0 6px;
+  color: #ffffff !important;
+}
+
+details.logged-entry-guidance-details .logged-entry-contacts p,
+details.logged-entry-guidance-details .logged-entry-contacts li {
+  font-size: 0.85rem;
+  line-height: 1.45;
+  margin: 0 0 5px;
+}
+
+details.logged-entry-guidance-details .logged-entry-contacts ul,
+details.logged-entry-guidance-details .logged-entry-contacts ol {
+  margin: 4px 0 6px;
+  padding-left: 18px;
+}
+
+details.logged-entry-guidance-details .logged-entry-contacts a {
+  color: #38bdf8 !important;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+details.logged-entry-guidance-details .logged-entry-contacts .contact-card-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin-bottom: 6px;
+}
+
+details.logged-entry-guidance-details .logged-entry-contacts .jurisdiction-pill,
+details.logged-entry-guidance-details .logged-entry-contacts [class*="pill"],
+details.logged-entry-guidance-details .logged-entry-contacts [class*="badge"] {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 8px;
+  font-size: 0.74rem;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border: 1px solid rgba(56, 189, 248, 0.45) !important;
+  border-radius: 999px !important;
+  background: rgba(56, 189, 248, 0.12) !important;
+  color: #bae6fd !important;
+}

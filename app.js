@@ -216,28 +216,387 @@
     return { type: "Feature", geometry: { type: "Polygon", coordinates: [ring] }, properties: {} };
   }
 
-  function addKlangRiverHighlight(map) {
+function addKlangRiverHighlight(map) {
+  if (!map.getSource("klang-river-full")) {
     map.addSource("klang-river-full", {
       type: "geojson",
       data: "./klang-river.geojson",
       tolerance: 0
     });
-    const filter = ["any", ["==", ["geometry-type"], "LineString"], ["==", ["geometry-type"], "MultiLineString"]];
-    const riverLayers = [
-      { id: "klang-river-real-glow", type: "line", source: "klang-river-full", minzoom: 0, maxzoom: 24, filter, layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#06b6d4", "line-opacity": 0.4, "line-width": 11 } },
-      { id: "klang-river-real-core", type: "line", source: "klang-river-full", minzoom: 0, maxzoom: 24, filter, layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#0284c7", "line-opacity": 0.95, "line-width": 4.5 } }
-    ];
-    riverLayers.forEach((layer) => {
-      if (!map.getLayer(layer.id)) map.addLayer(layer);
+  }
+  if (!map.getSource("klang-river-arrows")) {
+    map.addSource("klang-river-arrows", {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] }
     });
   }
 
-  function addConcentrationLayer() {
-    if (!hotspotMap || hotspotMap.getSource("concentration-zones")) return;
-    hotspotMap.addSource("concentration-zones", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-    hotspotMap.addLayer({ id: "concentration-zones-fill", type: "fill", source: "concentration-zones", paint: { "fill-color": "#dc2626", "fill-opacity": 0.22 } });
-    hotspotMap.addLayer({ id: "concentration-zones-outline", type: "line", source: "concentration-zones", paint: { "line-color": "#b91c1c", "line-width": 2.5, "line-dasharray": [2, 1] } });
+  if (!map.hasImage("krw-flow-chevron")) {
+    const size = 48;
+    const c = document.createElement("canvas");
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext("2d");
+    ctx.strokeStyle = "rgba(224, 242, 254, 0.92)";
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(14, 15);
+    ctx.lineTo(24, 31);
+    ctx.lineTo(34, 15);
+    ctx.stroke();
+    map.addImage("krw-flow-chevron", {
+      width: size,
+      height: size,
+      data: ctx.getImageData(0, 0, size, size).data
+    });
   }
+
+  const filter = [
+    "any",
+    ["==", ["geometry-type"], "LineString"],
+    ["==", ["geometry-type"], "MultiLineString"]
+  ];
+
+  const baseLayers = [
+    {
+      id: "klang-river-real-glow",
+      type: "line",
+      source: "klang-river-full",
+      minzoom: 0,
+      maxzoom: 24,
+      filter,
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": "#06b6d4", "line-opacity": 0.36, "line-width": 11 }
+    },
+    {
+      id: "klang-river-real-core",
+      type: "line",
+      source: "klang-river-full",
+      minzoom: 0,
+      maxzoom: 24,
+      filter,
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": "#0284c7", "line-opacity": 0.95, "line-width": 4.5 }
+    },
+    {
+      id: "klang-river-flow-chevrons",
+      type: "symbol",
+      source: "klang-river-arrows",
+      minzoom: 0,
+      maxzoom: 24,
+      layout: {
+        "icon-image": "krw-flow-chevron",
+        "icon-size": ["interpolate", ["exponential", 1.5], ["zoom"], 8, 0.14, 10, 0.24, 12, 0.38, 15, 0.5],
+        "icon-rotate": ["get", "bearing"],
+        "icon-rotation-alignment": "map",
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true
+      },
+      paint: {
+        "icon-opacity": ["get", "opacity"]
+      }
+    }
+  ];
+
+  baseLayers.forEach((layer) => {
+    if (!map.getLayer(layer.id)) map.addLayer(layer);
+  });
+
+  window._krwFlowMaps = window._krwFlowMaps || [];
+  if (!window._krwFlowMaps.includes(map)) window._krwFlowMaps.push(map);
+
+  if (window._krwFlowRaf) {
+    cancelAnimationFrame(window._krwFlowRaf);
+    window._krwFlowRaf = null;
+  }
+
+  const mouth = [101.39, 3.0];
+  const distToMouth = (pt) => Math.hypot(pt[0] - mouth[0], pt[1] - mouth[1]);
+
+  const prepareLines = (geojson) => {
+    const raw = [];
+    ((geojson && geojson.features) || []).forEach((f) => {
+      const g = f && f.geometry;
+      if (!g) return;
+      if (g.type === "LineString" && g.coordinates.length > 1) raw.push(g.coordinates);
+      else if (g.type === "MultiLineString") {
+        g.coordinates.forEach((line) => {
+          if (line && line.length > 1) raw.push(line);
+        });
+      }
+    });
+
+    return raw
+      .map((orig) => {
+        const coords =
+          distToMouth(orig[0]) < distToMouth(orig[orig.length - 1])
+            ? orig.slice().reverse()
+            : orig;
+        const cum = new Array(1).fill(0);
+        for (let i = 1; i < coords.length; i++) {
+          cum.push(
+            cum[i - 1] + Math.hypot(coords[i][0] - coords[i - 1][0], coords[i][1] - coords[i - 1][1])
+          );
+        }
+        return { coords, cum, total: cum[cum.length - 1] };
+      })
+      .filter((l) => l.total > 0.008);
+  };
+
+  const coordAt = (line, d) => {
+    const { coords, cum, total } = line;
+    const clamped = Math.max(0, Math.min(total, d));
+    let lo = 0;
+    let hi = cum.length - 1;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >> 1;
+      if (cum[mid] <= clamped) lo = mid;
+      else hi = mid;
+    }
+    const span = cum[hi] - cum[lo] || 1;
+    const t = Math.max(0, Math.min(1, (clamped - cum[lo]) / span));
+    return [
+      coords[lo][0] + (coords[hi][0] - coords[lo][0]) * t,
+      coords[lo][1] + (coords[hi][1] - coords[lo][1]) * t
+    ];
+  };
+
+  const sampleAt = (line, d) => {
+    const [x, y] = coordAt(line, d);
+    const back = coordAt(line, d - 0.002);
+    const ahead = coordAt(line, d + 0.002);
+    const dx = ahead[0] - back[0];
+    const dy = ahead[1] - back[1];
+    const bearing = (Math.atan2(dx, dy) * 180) / Math.PI + 180;
+    return { x, y, bearing };
+  };
+
+  const buildArrows = (lines, phase) => {
+    const features = [];
+    lines.forEach((line) => {
+      const count = Math.max(1, Math.round(line.total / 0.022));
+      const step = line.total / count;
+      for (let i = 0; i < count; i++) {
+        const d = (i + phase) * step;
+        const p = sampleAt(line, d);
+        const edgeFade = Math.min(1, d / (step * 0.35), (line.total - d) / (step * 0.35));
+        features.push({
+          type: "Feature",
+          properties: {
+            bearing: p.bearing,
+            opacity: Number((0.72 * edgeFade).toFixed(2))
+          },
+          geometry: { type: "Point", coordinates: [p.x, p.y] }
+        });
+      }
+    });
+    return { type: "FeatureCollection", features };
+  };
+
+  const startLoop = (lines) => {
+    if (!lines.length) return;
+    const cycleMs = 7800;
+    const reduceMotion =
+      window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const pushFrame = (phase) => {
+      const fc = buildArrows(lines, phase);
+      window._krwFlowMaps.forEach((m) => {
+        const src = m && m.getSource("klang-river-arrows");
+        if (src) src.setData(fc);
+      });
+    };
+
+    if (reduceMotion) {
+      pushFrame(0.5);
+      return;
+    }
+
+    let last = 0;
+    const start = performance.now();
+    const tick = (now) => {
+      if (now - last >= 40) {
+        last = now;
+        const phase = ((now - start) % cycleMs) / cycleMs;
+        pushFrame(phase);
+      }
+      window._krwFlowRaf = requestAnimationFrame(tick);
+    };
+    window._krwFlowRaf = requestAnimationFrame(tick);
+  };
+
+  if (window._krwChevronLines) {
+    startLoop(window._krwChevronLines);
+  } else {
+    fetch("./klang-river.geojson")
+      .then((r) => r.json())
+      .then((gj) => {
+        window._krwChevronLines = prepareLines(gj);
+        startLoop(window._krwChevronLines);
+      })
+      .catch(() => {});
+  }
+}
+
+
+
+
+ function addConcentrationLayer() {
+  if (!hotspotMap || hotspotMap.getSource("concentration-zones")) return;
+
+  if (window._krwPulseRaf) {
+    cancelAnimationFrame(window._krwPulseRaf);
+    window._krwPulseRaf = null;
+  }
+
+  const empty = { type: "FeatureCollection", features: [] };
+  hotspotMap.addSource("concentration-zones", { type: "geojson", data: empty });
+  hotspotMap.addSource("concentration-zones-points", { type: "geojson", data: empty });
+
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const distMeters = (a, b) => {
+    const R = 6371000;
+    const dLat = toRad(b[1] - a[1]);
+    const dLng = toRad(b[0] - a[0]);
+    const s =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(a[1])) * Math.cos(toRad(b[1])) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(s));
+  };
+
+  const makeCircleRing = (center, radiusM = 500, steps = 64) => {
+    const [lng, lat] = center;
+    const dLat = (radiusM / 6371000) * (180 / Math.PI);
+    const dLng = dLat / Math.cos(toRad(lat));
+    const coords = [];
+    for (let i = 0; i <= steps; i++) {
+      const ang = (i / steps) * Math.PI * 2;
+      coords.push([lng + Math.cos(ang) * dLng, lat + Math.sin(ang) * dLat]);
+    }
+    return coords;
+  };
+
+  const ringCenter = (feature) => {
+    const g = feature && feature.geometry;
+    if (!g) return null;
+    if (g.type === "Point") return g.coordinates;
+    const ring =
+      g.type === "Polygon"
+        ? g.coordinates[0]
+        : g.type === "MultiPolygon"
+          ? g.coordinates[0][0]
+          : null;
+    if (!ring || !ring.length) return null;
+    const count = ring.length > 1 ? ring.length - 1 : ring.length;
+    let sx = 0;
+    let sy = 0;
+    for (let i = 0; i < count; i++) {
+      sx += ring[i][0];
+      sy += ring[i][1];
+    }
+    return [sx / count, sy / count];
+  };
+
+  const zoneSource = hotspotMap.getSource("concentration-zones");
+  const ptSource = hotspotMap.getSource("concentration-zones-points");
+  const protoSetData = Object.getPrototypeOf(zoneSource).setData;
+
+  Object.defineProperty(zoneSource, "setData", {
+    configurable: true,
+    value(geojson) {
+      const raw = (geojson && geojson.features) || [];
+      const groups = [];
+      raw.forEach((f) => {
+        const c = ringCenter(f);
+        if (!c) return;
+        const hit = groups.find((g) => distMeters(g.center, c) < 600);
+        if (hit) {
+          hit.pts.push(c);
+          hit.center = [
+            hit.pts.reduce((s, p) => s + p[0], 0) / hit.pts.length,
+            hit.pts.reduce((s, p) => s + p[1], 0) / hit.pts.length
+          ];
+        } else {
+          groups.push({ center: c, pts: [c] });
+        }
+      });
+
+      const mergedPolys = groups.map((g) => ({
+        type: "Feature",
+        properties: { count: g.pts.length },
+        geometry: { type: "Polygon", coordinates: [makeCircleRing(g.center, 500)] }
+      }));
+      const mergedPoints = groups.map((g) => ({
+        type: "Feature",
+        properties: { count: g.pts.length },
+        geometry: { type: "Point", coordinates: g.center }
+      }));
+
+      protoSetData.call(zoneSource, { type: "FeatureCollection", features: mergedPolys });
+      protoSetData.call(ptSource, { type: "FeatureCollection", features: mergedPoints });
+      return zoneSource;
+    }
+  });
+
+  hotspotMap.addLayer({
+    id: "concentration-zones-fill",
+    type: "fill",
+    source: "concentration-zones",
+    paint: {
+      "fill-color": "#ef4444",
+      "fill-outline-color": "rgba(0, 0, 0, 0)",
+      "fill-opacity": ["interpolate", ["linear"], ["zoom"], 9, 0.34, 12, 0.26, 15, 0.2]
+    }
+  });
+
+  hotspotMap.addLayer({
+    id: "concentration-zones-ripple",
+    type: "circle",
+    source: "concentration-zones-points",
+    paint: {
+      "circle-radius": 14,
+      "circle-color": "#ff3b30",
+      "circle-blur": 0.65,
+      "circle-opacity": 0
+    }
+  });
+
+  hotspotMap.addLayer({
+    id: "concentration-zones-core",
+    type: "circle",
+    source: "concentration-zones-points",
+    maxzoom: 13.5,
+    paint: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 12, 11, 16, 13.5, 20],
+      "circle-color": "rgba(255, 59, 48, 0.45)",
+      "circle-blur": 0.45,
+      "circle-opacity": ["interpolate", ["linear"], ["zoom"], 11.5, 1, 13.5, 0]
+    }
+  });
+
+  const reduceMotion =
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!reduceMotion) {
+    const duration = 2800;
+    const start = performance.now();
+    const tick = (now) => {
+      if (hotspotMap && hotspotMap.getLayer("concentration-zones-ripple")) {
+        const t = ((now - start) % duration) / duration;
+        const eased = 1 - (1 - t) ** 3;
+        const opacity = Math.sin(Math.PI * t) ** 1.2 * 0.72;
+        hotspotMap.setPaintProperty("concentration-zones-ripple", "circle-radius", 12 + eased * 40);
+        hotspotMap.setPaintProperty("concentration-zones-ripple", "circle-opacity", opacity);
+      }
+      window._krwPulseRaf = requestAnimationFrame(tick);
+    };
+    window._krwPulseRaf = requestAnimationFrame(tick);
+  }
+}
+
+
+
 
   function initMaps() {
     if (!window.maplibregl) return;
@@ -681,41 +1040,41 @@
     let guidance = "";
     if (category === "industrial-discharge") {
       guidance = activeJurisdiction === "WP Kuala Lumpur"
-        ? `<p>For black, milky, fluorescent, or suddenly changed water, oil slicks, chemical odors, or dead fish: call 24-hour hotlines first so a Rapid Response Team (RRT) can collect water samples before runoff disperses, then file online with timestamped GPS photos.</p>
-          <ul><li>DOE / JAS 24/7 toll-free pollution hotline (2727 spells ASAS / Alam Sekitar): <a href="tel:1800882727" target="_blank" rel="noopener noreferrer">1-800-88-2727</a>. For office-hours follow-up, call DOE Putrajaya HQ at <a href="tel:+60388712000" target="_blank" rel="noopener noreferrer">03-8871 2000</a> or <a href="tel:+60388712200" target="_blank" rel="noopener noreferrer">03-8871 2200</a>.</li>
-          <li>File under the Environmental Quality Act 1974 at ${contactLink("https://eaduan.doe.gov.my/", "DOE eAduan")}.</li>
-          <li>If workshop or restaurant oil entered city drains, also report to ${contactLink("https://dbkl.spab.gov.my/", "DBKL")}.</li></ul>`
-        : `<p>For black, milky, fluorescent, or suddenly changed water, oil slicks, chemical odors, or dead fish: call 24-hour hotlines first so a Rapid Response Team (RRT) can collect water samples before runoff disperses, then file online with timestamped GPS photos.</p>
-          <ul><li>DOE / JAS 24/7 toll-free pollution hotline (2727 spells ASAS / Alam Sekitar): <a href="tel:1800882727" target="_blank" rel="noopener noreferrer">1-800-88-2727</a>; for office-hours follow-up, DOE Putrajaya HQ: <a href="tel:+60388712000" target="_blank" rel="noopener noreferrer">03-8871 2000</a> or <a href="tel:+60388712200" target="_blank" rel="noopener noreferrer">03-8871 2200</a>. File at ${contactLink("https://eaduan.doe.gov.my/", "DOE eAduan")}.</li>
-          <li>Also alert Selangor Water Management Authority (LUAS) via ${contactLink("https://www.luas.gov.my/", "LUAS Aduan Pencemaran")} or ${contactLink("https://selangor.spab.gov.my/", "Selangor public complaints (select LUAS)")} to protect downstream water treatment plants (LRA). LUAS HQ <a href="tel:+60355111800" target="_blank" rel="noopener noreferrer">03-5511 1800</a> is Mon–Fri office hours only; LUAS has no separate 24-hour 1-800 hotline.</li>
-          <li>For raw-water odor, call Air Selangor’s staffed 24/7 hotline <a href="tel:15300" target="_blank" rel="noopener noreferrer">15300</a>.</li></ul>`;
+        ? `<p><strong>Spot:</strong> Black, milky, or bright water; oil sheen; strong odor; dead fish. <strong>Action:</strong> Call first for sampling, then upload GPS photos.</p>
+          <ul><li>DOE 24/7 <a href="tel:1800882727" target="_blank" rel="noopener noreferrer">1-800-88-2727</a> · HQ (office hrs) <a href="tel:+60388712000" target="_blank" rel="noopener noreferrer">03-8871 2000</a> / <a href="tel:+60388712200" target="_blank" rel="noopener noreferrer">03-8871 2200</a> · ${contactLink("https://eaduan.doe.gov.my/", "DOE eAduan")} · Drain oil: ${contactLink("https://dbkl.spab.gov.my/", "DBKL")}.</li></ul>`
+        : `<p><strong>Spot:</strong> Black, milky, or bright water; oil sheen; strong odor; dead fish. <strong>Action:</strong> Call first for sampling, then upload GPS photos.</p>
+          <ul><li>DOE 24/7 <a href="tel:1800882727" target="_blank" rel="noopener noreferrer">1-800-88-2727</a> · HQ (office hrs) <a href="tel:+60388712000" target="_blank" rel="noopener noreferrer">03-8871 2000</a> / <a href="tel:+60388712200" target="_blank" rel="noopener noreferrer">03-8871 2200</a> · ${contactLink("https://eaduan.doe.gov.my/", "DOE eAduan")}.</li>
+          <li>LUAS (office hrs) <a href="tel:+60355111800" target="_blank" rel="noopener noreferrer">03-5511 1800</a> · ${contactLink("https://www.luas.gov.my/", "LUAS Aduan Pencemaran")} / ${contactLink("https://selangor.spab.gov.my/", "Selangor complaints (select LUAS)")} · raw-water odor: Air Selangor 24/7 <a href="tel:15300" target="_blank" rel="noopener noreferrer">15300</a>. LUAS has no 24-hour 1-800 line.</li></ul>`;
     } else if (category === "construction-silt") {
       guidance = activeJurisdiction === "WP Kuala Lumpur"
-        ? `<p>Persistent thick yellow muddy water from an outfall after dry weather or light rain may indicate a missing silt trap or direct excavation pumping.</p>
-          <ul><li>Report to Federal JPS / DID via ${contactLink("https://petra.spab.gov.my/", "PETRA portal (select JPS)")} or call its government office-hours-only HQ line <a href="tel:+60342895505" target="_blank" rel="noopener noreferrer">03-4289 5505</a> (Mon–Fri, 8:00 AM–5:00 PM); JPS WP KL branch: <a href="tel:+60326161400" target="_blank" rel="noopener noreferrer">03-2616 1400</a> (office hours).</li>
-          <li>Report sediment-control violations to ${contactLink("https://dbkl.spab.gov.my/", "DBKL")}.</li></ul>`
-        : `<p>Persistent thick yellow muddy water from an outfall after dry weather or light rain may indicate a missing silt trap or direct excavation pumping.</p>
-          <ul><li>Submit via ${contactLink("https://selangor.spab.gov.my/", "Selangor public complaints")}, selecting JPS Selangor and the local council (PBT: MBPJ, MBSJ, MBSA, etc.) to inspect site drainage permits. JPS Selangor branch: <a href="tel:+60355447376" target="_blank" rel="noopener noreferrer">03-5544 7376</a> (office hours only).</li></ul>`;
+        ? `<p><strong>Spot:</strong> Thick yellow mud pouring out in dry weather or light rain.</p>
+          <ul><li>JPS (Mon–Fri, 8 AM–5 PM) <a href="tel:+60342895505" target="_blank" rel="noopener noreferrer">03-4289 5505</a> · WP KL branch (office hrs) <a href="tel:+60326161400" target="_blank" rel="noopener noreferrer">03-2616 1400</a> · ${contactLink("https://petra.spab.gov.my/", "PETRA (select JPS)")} + ${contactLink("https://dbkl.spab.gov.my/", "DBKL")}.</li></ul>`
+        : `<p><strong>Spot:</strong> Thick yellow mud pouring out in dry weather or light rain.</p>
+          <ul><li>JPS Selangor (Mon–Fri, 8 AM–5 PM) <a href="tel:+60355447376" target="_blank" rel="noopener noreferrer">03-5544 7376</a> · ${contactLink("https://selangor.spab.gov.my/", "Selangor complaints (JPS Selangor + local council)")}.</li></ul>`;
     } else if (category === "floating-trash") {
       guidance = activeJurisdiction === "WP Kuala Lumpur"
-        ? `<p>Report bottles, foam boxes, logs, and litter piling against piers or log booms.</p>
-          <ul><li>Report to JPS / DID via ${contactLink("https://petra.spab.gov.my/", "PETRA portal (select JPS)")}, call Federal HQ <a href="tel:+60342895505" target="_blank" rel="noopener noreferrer">03-4289 5505</a> (Mon–Fri, 8:00 AM–5:00 PM only) or JPS WP KL <a href="tel:+60326161400" target="_blank" rel="noopener noreferrer">03-2616 1400</a> (office hours), or email <a href="mailto:pro@water.gov.my" target="_blank" rel="noopener noreferrer">pro@water.gov.my</a>.</li>
-          <li>For River of Life walkways or steps, also report at ${contactLink("https://dbkl.spab.gov.my/", "DBKL")}.</li></ul>`
-        : `<p>Report bottles, foam boxes, logs, and litter piling against piers or log booms.</p>
-          <ul><li>Submit coordinates and photos at ${contactLink("https://selangor.spab.gov.my/", "Selangor public complaints")}, selecting JPS Selangor so JPS Selangor and Landasan Lumayan / Selangor Maritime Gateway can dispatch cleanup boats. JPS Selangor branch: <a href="tel:+60355447376" target="_blank" rel="noopener noreferrer">03-5544 7376</a> (office hours only).</li></ul>`;
+        ? `<p><strong>Spot:</strong> Bottles, foam, or logs jammed at piers or booms.</p>
+          <ul><li>JPS (Mon–Fri, 8 AM–5 PM) <a href="tel:+60342895505" target="_blank" rel="noopener noreferrer">03-4289 5505</a> / WP KL (office hrs) <a href="tel:+60326161400" target="_blank" rel="noopener noreferrer">03-2616 1400</a> · <a href="mailto:pro@water.gov.my" target="_blank" rel="noopener noreferrer">pro@water.gov.my</a> · ${contactLink("https://petra.spab.gov.my/", "PETRA (JPS)")} · Walkways: ${contactLink("https://dbkl.spab.gov.my/", "DBKL")}.</li></ul>`
+        : `<p><strong>Spot:</strong> Bottles, foam, or logs jammed at piers or booms.</p>
+          <ul><li>JPS Selangor (Mon–Fri, 8 AM–5 PM) <a href="tel:+60355447376" target="_blank" rel="noopener noreferrer">03-5544 7376</a> · ${contactLink("https://selangor.spab.gov.my/", "Selangor complaints (JPS Selangor)")}.</li></ul>`;
     } else if (category === "sewage-overflow") {
-      guidance = `<p>For both WP Kuala Lumpur and Selangor: grey-black wastewater, toilet paper residue, or strong sewer odor overflowing from a riverbank manhole may indicate a sewage or septic leak.</p>
-        <ul><li>Contact Indah Water Konsortium (IWK): 24-hour toll-free hotline <a href="tel:1800883495" target="_blank" rel="noopener noreferrer">1-800-88-3495</a> or ${contactLink("https://www.iwk.com.my/", "IWK Customer Care")}.</li></ul>`;
+      guidance = `<p><strong>Spot:</strong> Grey-black sewage, tissue, or sewer smell from a manhole.</p>
+        <ul><li><strong>Both jurisdictions:</strong> IWK 24/7 <a href="tel:1800883495" target="_blank" rel="noopener noreferrer">1-800-88-3495</a> · ${contactLink("https://www.iwk.com.my/", "iwk.com.my")}.</li></ul>`;
     } else {
-      guidance = `<p>Use the shared PBTCare app (KPKT, formerly i-Tegur); it auto-routes reports by GPS on Malaysian app stores.</p>
+      guidance = `<p><strong>Spot:</strong> Waste on river paths or inside street drains (longkang).</p>
+        <p><strong>App (both):</strong> PBTCare.</p>
         <ul>${activeJurisdiction === "WP Kuala Lumpur"
-          ? `<li>File without registration at ${contactLink("https://dbkl.spab.gov.my/", "DBKL public complaints")} or call the DBKL 24-hour call center <a href="tel:1800883255" target="_blank" rel="noopener noreferrer">1-800-88-3255</a>.</li>`
-          : `<li>File at ${contactLink("https://selangor.spab.gov.my/", "Selangor public complaints")}, selecting the matching local council (MBPJ, MBSJ, MBSA, MPAJ, MPKj, or MBDK).</li>`}
+          ? `<li>DBKL 24/7 <a href="tel:1800883255" target="_blank" rel="noopener noreferrer">1-800-88-3255</a> · ${contactLink("https://dbkl.spab.gov.my/", "DBKL complaints")}.</li>`
+          : `<li>${contactLink("https://selangor.spab.gov.my/", "Select local council")} (MBPJ, MBSJ, MBSA, MPAJ, MPKj, or MBDK).</li>`}
         </ul>`;
     }
     container.innerHTML = `<div class="contact-card-heading"><h3>Official Government Reporting Contacts</h3><span class="jurisdiction-pill">${activeJurisdiction}</span></div>
       ${guidance}
-      <div class="contact-card-footer"><p class="contact-practical-note"><strong>Phone access and after-hours:</strong> Malaysian 1-800-88-XXXX toll-free lines work only from local Malaysian SIM cards (e.g., Maxis, CelcomDigi, U Mobile); foreign numbers on international roaming are usually blocked. From a roaming SIM, dial a +60 3 landline instead, such as DOE Putrajaya HQ <a href="tel:+60388712000" target="_blank" rel="noopener noreferrer">+60 3-8871 2000</a>. JPS and LUAS office lines are unstaffed after 5:00 PM and weekends. For urgent anomalies at night or weekends, call DOE 24/7 <a href="tel:1800882727" target="_blank" rel="noopener noreferrer">1-800-88-2727</a>; for Selangor raw-water odor, Air Selangor 24/7 <a href="tel:15300" target="_blank" rel="noopener noreferrer">15300</a>; for WP KL, DBKL 24/7 <a href="tel:1800883255" target="_blank" rel="noopener noreferrer">1-800-88-3255</a>. IWK sewerage hotline <a href="tel:1800883495" target="_blank" rel="noopener noreferrer">1-800-88-3495</a> is 24/7. Include timestamped GPS photos, nearest bridge or LRT station (e.g., Masjid Jamek, Mid Valley, Puchong), discharge color and odor, and whether flow is ongoing.</p>${allowOverride ? `<button id="btn-jurisdiction-override" type="button" class="micro-switch-btn" aria-label="Switch jurisdiction manually" title="Switch jurisdiction manually">Switch to ${activeJurisdiction === "Selangor" ? "WP Kuala Lumpur" : "Selangor"}</button>` : ""}</div>`;
+      <div class="contact-card-footer"><div class="contact-practical-note"><strong>Quick tips</strong><ul>
+        <li>Foreign SIMs may block 1-800 numbers; while roaming, dial a +60 3 landline: DOE HQ <a href="tel:+60388712000" target="_blank" rel="noopener noreferrer">+60 3-8871 2000</a>.</li>
+        <li>After 5 PM/weekends: DOE 24/7 <a href="tel:1800882727" target="_blank" rel="noopener noreferrer">1-800-88-2727</a>; Selangor odor: Air Selangor 24/7 <a href="tel:15300" target="_blank" rel="noopener noreferrer">15300</a>; KL: DBKL 24/7 <a href="tel:1800883255" target="_blank" rel="noopener noreferrer">1-800-88-3255</a>; IWK 24/7 <a href="tel:1800883495" target="_blank" rel="noopener noreferrer">1-800-88-3495</a>.</li>
+        <li>.gov.my sites require a Malaysian IP (no overseas VPN). Include a GPS photo, nearest bridge/LRT, color, and odor.</li>
+      </ul></div>${allowOverride ? `<button id="btn-jurisdiction-override" type="button" class="micro-switch-btn" aria-label="Switch jurisdiction manually" title="Switch jurisdiction manually">Switch to ${activeJurisdiction === "Selangor" ? "WP Kuala Lumpur" : "Selangor"}</button>` : ""}</div>`;
   }
 
   function updateDashboard() {
