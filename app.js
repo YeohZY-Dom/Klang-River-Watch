@@ -595,6 +595,181 @@ function addKlangRiverHighlight(map) {
   }
 }
 
+function getCleanedZoneReports() {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const distM = (a, b) => {
+    const dLat = toRad(Number(b.lat) - Number(a.lat));
+    const dLng = toRad(Number(b.lng) - Number(a.lng));
+    const s =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(Number(a.lat))) *
+        Math.cos(toRad(Number(b.lat))) *
+        Math.sin(dLng / 2) ** 2;
+    return 2 * 6371000 * Math.asin(Math.sqrt(s));
+  };
+
+  const cleaned = reports.filter(
+    (r) =>
+      r.status === "cleaned" &&
+      (Math.abs(Number(r.lat)) > 1 || Math.abs(Number(r.lng)) > 1)
+  );
+  return cleaned.filter(
+    (r) => cleaned.filter((other) => distM(r, other) <= 500).length >= 3
+  );
+}
+
+function addCleanedZoneLayer() {
+  if (!hotspotMap || hotspotMap.getSource("cleaned-zones")) return;
+
+  if (window._krwCleanedPulseRaf) {
+    cancelAnimationFrame(window._krwCleanedPulseRaf);
+    window._krwCleanedPulseRaf = null;
+  }
+
+  const empty = { type: "FeatureCollection", features: [] };
+  hotspotMap.addSource("cleaned-zones", { type: "geojson", data: empty });
+  hotspotMap.addSource("cleaned-zones-points", { type: "geojson", data: empty });
+
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const distMeters = (a, b) => {
+    const dLat = toRad(b[1] - a[1]);
+    const dLng = toRad(b[0] - a[0]);
+    const s =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(a[1])) * Math.cos(toRad(b[1])) * Math.sin(dLng / 2) ** 2;
+    return 2 * 6371000 * Math.asin(Math.sqrt(s));
+  };
+
+  const makeCircleRing = (center, radiusM = 500, steps = 64) => {
+    const [lng, lat] = center;
+    const dLat = (radiusM / 6371000) * (180 / Math.PI);
+    const dLng = dLat / Math.cos(toRad(lat));
+    const coords = [];
+    for (let i = 0; i <= steps; i++) {
+      const ang = (i / steps) * Math.PI * 2;
+      coords.push([lng + Math.cos(ang) * dLng, lat + Math.sin(ang) * dLat]);
+    }
+    return coords;
+  };
+
+  const ringCenter = (feature) => {
+    const g = feature && feature.geometry;
+    if (!g) return null;
+    if (g.type === "Point") return g.coordinates;
+    const ring =
+      g.type === "Polygon"
+        ? g.coordinates[0]
+        : g.type === "MultiPolygon"
+          ? g.coordinates[0][0]
+          : null;
+    if (!ring || !ring.length) return null;
+    const count = ring.length > 1 ? ring.length - 1 : ring.length;
+    let sx = 0;
+    let sy = 0;
+    for (let i = 0; i < count; i++) {
+      sx += ring[i][0];
+      sy += ring[i][1];
+    }
+    return [sx / count, sy / count];
+  };
+
+  const zoneSource = hotspotMap.getSource("cleaned-zones");
+  const ptSource = hotspotMap.getSource("cleaned-zones-points");
+  const protoSetData = Object.getPrototypeOf(zoneSource).setData;
+
+  Object.defineProperty(zoneSource, "setData", {
+    configurable: true,
+    value(geojson) {
+      const raw = (geojson && geojson.features) || [];
+      const groups = [];
+      raw.forEach((f) => {
+        const c = ringCenter(f);
+        if (!c) return;
+        const hit = groups.find((g) => distMeters(g.center, c) < 600);
+        if (hit) {
+          hit.pts.push(c);
+          hit.center = [
+            hit.pts.reduce((s, p) => s + p[0], 0) / hit.pts.length,
+            hit.pts.reduce((s, p) => s + p[1], 0) / hit.pts.length
+          ];
+        } else {
+          groups.push({ center: c, pts: [c] });
+        }
+      });
+
+      const mergedPolys = groups.map((g) => ({
+        type: "Feature",
+        properties: { count: g.pts.length },
+        geometry: { type: "Polygon", coordinates: [makeCircleRing(g.center, 500)] }
+      }));
+      const mergedPoints = groups.map((g) => ({
+        type: "Feature",
+        properties: { count: g.pts.length },
+        geometry: { type: "Point", coordinates: g.center }
+      }));
+
+      protoSetData.call(zoneSource, { type: "FeatureCollection", features: mergedPolys });
+      protoSetData.call(ptSource, { type: "FeatureCollection", features: mergedPoints });
+      return zoneSource;
+    }
+  });
+
+   hotspotMap.addLayer({
+    id: "cleaned-zones-fill",
+    type: "fill",
+    source: "cleaned-zones",
+    paint: {
+      "fill-color": "#22c55e",
+      "fill-outline-color": "rgba(0, 0, 0, 0)",
+      "fill-opacity": ["interpolate", ["linear"], ["zoom"], 9, 0.34, 12, 0.28, 16, 0.24]
+    }
+  });
+
+  hotspotMap.addLayer({
+    id: "cleaned-zones-ripple",
+    type: "circle",
+    source: "cleaned-zones-points",
+    paint: {
+      "circle-radius": 28,
+      "circle-color": "#22c55e",
+      "circle-blur": 0.6,
+      "circle-opacity": 0
+    }
+  });
+
+
+  hotspotMap.addLayer({
+    id: "cleaned-zones-core",
+    type: "circle",
+    source: "cleaned-zones-points",
+    maxzoom: 13.5,
+    paint: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 12, 11, 16, 13.5, 20],
+      "circle-color": "rgba(34, 197, 94, 0.45)",
+      "circle-blur": 0.45,
+      "circle-opacity": ["interpolate", ["linear"], ["zoom"], 11.5, 1, 13.5, 0]
+    }
+  });
+
+   const reduceMotion =
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!reduceMotion) {
+    const duration = 2800;
+    const start = performance.now();
+    const tick = (now) => {
+      if (hotspotMap && hotspotMap.getLayer("cleaned-zones-ripple")) {
+        const t = ((now - start) % duration) / duration;
+        const eased = 1 - (1 - t) ** 3;
+        const opacity = Math.sin(Math.PI * t) ** 1.2 * 0.72;
+        hotspotMap.setPaintProperty("cleaned-zones-ripple", "circle-radius", 24 + eased * 64);
+        hotspotMap.setPaintProperty("cleaned-zones-ripple", "circle-opacity", opacity);
+      }
+      window._krwCleanedPulseRaf = requestAnimationFrame(tick);
+    };
+    window._krwCleanedPulseRaf = requestAnimationFrame(tick);
+  }
+
+}
 
 
 
@@ -610,22 +785,77 @@ function addKlangRiverHighlight(map) {
       renderHotspotMap();
     });
   }
+function renderHotspotMap() {
+  const filter = $("filter-status").value;
+  renderLoggedEntries(filter);
+  if (!hotspotMap) return;
+  hotspotMarkers.forEach((marker) => marker.remove());
+  hotspotMarkers = [];
+  if (!hotspotMap.getSource("cleaned-zones")) addCleanedZoneLayer();
 
-  function renderHotspotMap() {
-    const filter = $("filter-status").value;
-    renderLoggedEntries(filter);
-    if (!hotspotMap) return;
-    hotspotMarkers.forEach((marker) => marker.remove()); hotspotMarkers = [];
-    reports.forEach((report) => {
-      if (filter !== "all" && report.status !== filter) return;
-      const marker = new maplibregl.Marker({ element: markerElement(report) }).setLngLat([Number(report.lng), Number(report.lat)]).addTo(hotspotMap);
-      marker.getElement().addEventListener("click", () => openHotspotDialog(report));
-      hotspotMarkers.push(marker);
+
+  const seen = new Map();
+  reports.forEach((report) => {
+    if (filter !== "all" && report.status !== filter) return;
+    let baseLng = Number(report.lng ?? report.longitude);
+    let baseLat = Number(report.lat ?? report.latitude);
+    if (
+      !Number.isFinite(baseLng) ||
+      !Number.isFinite(baseLat) ||
+      (Math.abs(baseLng) < 1 && Math.abs(baseLat) < 1)
+    ) {
+      return;
+    }
+    if (Math.abs(baseLat) > 90 && Math.abs(baseLng) <= 90) {
+      const tmp = baseLat;
+      baseLat = baseLng;
+      baseLng = tmp;
+    }
+
+    const key = `${baseLat.toFixed(4)},${baseLng.toFixed(4)}`;
+    const idx = seen.get(key) || 0;
+    seen.set(key, idx + 1);
+
+    let lng = baseLng;
+    let lat = baseLat;
+    if (idx > 0) {
+      const angle = idx * 2.399963;
+      const radiusDeg = 0.00022 * Math.sqrt(idx);
+      lng = baseLng + Math.cos(angle) * radiusDeg;
+      lat = baseLat + Math.sin(angle) * radiusDeg;
+    }
+
+    const wrapper = document.createElement("div");
+    wrapper.style.zIndex = String(10 + idx);
+    const inner = markerElement(report);
+    wrapper.appendChild(inner);
+    wrapper.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openHotspotDialog(report);
     });
-    const data = { type: "FeatureCollection", features: getConcentrationReports().map((report) => circlePolygon(report)) };
-    const source = hotspotMap.getSource("concentration-zones");
-    if (source) source.setData(data);
-  }
+
+    const marker = new maplibregl.Marker({ element: wrapper })
+      .setLngLat([lng, lat])
+      .addTo(hotspotMap);
+    hotspotMarkers.push(marker);
+  });
+
+  const data = {
+    type: "FeatureCollection",
+    features: getConcentrationReports().map((report) => circlePolygon(report))
+  };
+  const source = hotspotMap.getSource("concentration-zones");
+  if (source) source.setData(data);
+  
+  const cleanedData = {
+  type: "FeatureCollection",
+  features: getCleanedZoneReports().map((report) => circlePolygon(report))
+};
+const cleanedSource = hotspotMap.getSource("cleaned-zones");
+if (cleanedSource) cleanedSource.setData(cleanedData);
+
+}
+
 
   function renderLoggedEntries(filter = $("filter-status").value) {
     const list = $("logged-entries-list");
@@ -1017,6 +1247,39 @@ function addKlangRiverHighlight(map) {
     $("btn-mark-cleaned").disabled = report.status === "cleaned";
     $("btn-delete-report").hidden = !isDeveloperAuthenticated();
     if (typeof $("hotspot-dialog").showModal === "function") $("hotspot-dialog").showModal();
+    const detailDialog = $("hotspot-dialog");
+  let unmarkBtn = $("btn-dev-unmark-cleaned");
+  if (isDeveloperAuthenticated() && report.status === "cleaned") {
+    if (!unmarkBtn) {
+      unmarkBtn = document.createElement("button");
+      unmarkBtn.id = "btn-dev-unmark-cleaned";
+      unmarkBtn.type = "button";
+      unmarkBtn.textContent = "Unmark Cleaned (Dev)";
+      unmarkBtn.style.marginTop = "10px";
+      unmarkBtn.style.padding = "8px 12px";
+      unmarkBtn.style.border = "1px solid rgba(248, 113, 113, 0.7)";
+      unmarkBtn.style.background = "rgba(185, 28, 28, 0.25)";
+      unmarkBtn.style.color = "#fecaca";
+      unmarkBtn.style.cursor = "pointer";
+      detailDialog.appendChild(unmarkBtn);
+    }
+    unmarkBtn.hidden = false;
+    unmarkBtn.onclick = () => {
+      if (!isDeveloperAuthenticated()) return;
+      const sample = reports.find((r) => r && r.status && r.status !== "cleaned");
+      report.status = sample ? sample.status : "uncleaned";
+      delete report.afterPhoto;
+      delete report.cleanedPhoto;
+      delete report.cleanedAt;
+      localStorage.setItem("klangRiverWatchReports", JSON.stringify(reports));
+      renderHotspotMap();
+      if (typeof updateDashboard === "function") updateDashboard();
+      openHotspotDialog(report);
+    };
+  } else if (unmarkBtn) {
+    unmarkBtn.hidden = true;
+  }
+
   }
 
   function categoryLabel(category) {
@@ -1091,20 +1354,82 @@ function addKlangRiverHighlight(map) {
     drawSeverityChart(counts);
   }
 
-  function drawSeverityChart(counts) {
-    const canvas = $("severity-chart"), ctx = canvas.getContext("2d");
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const left = 42, right = 12, top = 20, bottom = 45, chartWidth = canvas.width - left - right, chartHeight = canvas.height - top - bottom;
-    const maxCount = Math.max(1, ...counts.map((item) => item.count)), slot = chartWidth / counts.length;
-    ctx.strokeStyle = "#d9e2ec"; ctx.fillStyle = "#486581"; ctx.font = "10px system-ui, sans-serif"; ctx.textAlign = "right";
-    for (let i = 0; i <= 4; i++) { const y = top + chartHeight / 4 * i; ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(canvas.width - right, y); ctx.stroke(); ctx.fillText(String(Math.round(maxCount * (1 - i / 4))), left - 6, y + 3); }
-    counts.forEach((item, index) => {
-      const barHeight = item.count / maxCount * chartHeight, x = left + slot * index + slot / 2, y = top + chartHeight - barHeight;
-      ctx.fillStyle = ["#eab308", "#eab308", "#f97316", "#dc2626", "#dc2626"][item.severity - 1]; ctx.fillRect(x - 24, y, 48, barHeight);
-      ctx.fillStyle = "#102a43"; ctx.textAlign = "center"; ctx.font = "bold 11px system-ui, sans-serif"; ctx.fillText(String(item.count), x, Math.max(12, y - 5));
-      ctx.fillStyle = "#486581"; ctx.font = "10px system-ui, sans-serif"; ctx.fillText(String(item.severity), x, canvas.height - 18);
-    });
+ function drawSeverityChart(counts) {
+  const canvas = $("severity-chart");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const rect = canvas.getBoundingClientRect();
+  const width = Math.max(300, Math.round(rect.width || canvas.parentElement?.clientWidth || 640));
+  const height = 240;
+
+  if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
   }
+  canvas.style.width = `${width}px`;
+  canvas.style.height = `${height}px`;
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+
+  const left = 40;
+  const right = 16;
+  const top = 26;
+  const bottom = 46;
+  const chartWidth = width - left - right;
+  const chartHeight = height - top - bottom;
+
+  const rawMax = Math.max(1, ...counts.map((item) => item.count));
+  const step = Math.max(1, Math.ceil(rawMax / 4));
+  const maxCount = step * Math.ceil(rawMax / step);
+  const slot = chartWidth / counts.length;
+  const barWidth = Math.min(64, Math.max(28, slot * 0.48));
+  const barColors = ["#eab308", "#eab308", "#f97316", "#dc2626", "#dc2626"];
+  const levelNames = ["Low", "Minor", "Moderate", "High", "Critical"];
+
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.2)";
+  ctx.lineWidth = 1;
+  ctx.fillStyle = "#e6f1f5";
+  ctx.font = "500 12px Inter, system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+
+  for (let v = 0; v <= maxCount; v += step) {
+    const y = top + chartHeight - (v / maxCount) * chartHeight;
+    ctx.beginPath();
+    ctx.moveTo(left, y);
+    ctx.lineTo(width - right, y);
+    ctx.stroke();
+    ctx.fillText(String(v), left - 10, y);
+  }
+
+  counts.forEach((item, index) => {
+    const barHeight = (item.count / maxCount) * chartHeight;
+    const x = left + slot * index + slot / 2;
+    const y = top + chartHeight - barHeight;
+
+    ctx.fillStyle = barColors[item.severity - 1] || "#38bdf8";
+    if (barHeight > 0) ctx.fillRect(x - barWidth / 2, y, barWidth, barHeight);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.font = "600 12px Inter, system-ui, -apple-system, sans-serif";
+    ctx.fillText(String(item.count), x, Math.max(16, y - 5));
+
+    ctx.fillStyle = "#e6f1f5";
+    ctx.textBaseline = "top";
+    ctx.font = "600 12px Inter, system-ui, -apple-system, sans-serif";
+    ctx.fillText(String(item.severity), x, top + chartHeight + 8);
+
+    ctx.fillStyle = "rgba(230, 241, 245, 0.78)";
+    ctx.font = "400 11px Inter, system-ui, -apple-system, sans-serif";
+    ctx.fillText(levelNames[item.severity - 1] || "", x, top + chartHeight + 24);
+  });
+}
+
 
   function exportCsv() {
     const fields = ["id", "timestamp", "status", "category", "severity", "severityReason", "severitySource", "lat", "lng", "notes", "cleanedAt"];
@@ -1242,6 +1567,67 @@ function addKlangRiverHighlight(map) {
     currentPhotoSubmitted = false;
   }
 
+  function resetReportScreen() {
+  const form = $("report-form");
+  if (form) form.reset();
+
+  ["report-photo-camera", "report-photo-upload", "report-lat", "report-lng", "report-notes", "report-severity"].forEach((id) => {
+    const el = $(id);
+    if (el) el.value = "";
+  });
+
+  const preview = $("photo-preview");
+  if (preview) {
+    preview.removeAttribute("src");
+    preview.hidden = true;
+  }
+
+  document.querySelectorAll(".manual-severity-button").forEach((btn) => {
+    btn.setAttribute("aria-pressed", "false");
+    btn.classList.remove("is-selected", "active");
+  });
+
+  const status = $("severity-assessment-status");
+  if (status) {
+    status.textContent = "Attach a photo to evaluate severity";
+    status.hidden = false;
+  }
+    const toast = $("save-toast");
+  if (toast) {
+    toast.hidden = false;
+    clearTimeout(window._krwToastTimer);
+    window._krwToastTimer = setTimeout(() => {
+      toast.hidden = true;
+    }, 3000);
+  }
+
+  const result = document.querySelector(".severity-assessment-result");
+  if (result) result.hidden = true;
+  const reason = $("severity-reason");
+  if (reason) {
+    reason.textContent = "";
+    reason.hidden = true;
+  }
+  const reanalyze = $("btn-reanalyze-severity");
+  if (reanalyze) reanalyze.hidden = true;
+
+  const pill = $("report-jurisdiction");
+  if (pill) {
+    pill.textContent = "";
+    pill.hidden = true;
+  }
+  const jStatus = $("report-jurisdiction-status");
+  if (jStatus) {
+    jStatus.textContent =
+      "Pin a location on the map or use GPS to detect Selangor vs. WP Kuala Lumpur and load the matching reporting steps.";
+  }
+  const contacts = $("report-government-contacts");
+  if (contacts) {
+    contacts.innerHTML =
+      '<p class="contact-location-prompt">Pin a location on the map or use GPS to detect Selangor vs. WP Kuala Lumpur and load the matching reporting steps.</p>';
+  }
+}
+
   function clearPhotoLoadingStatus() {
     const status = $("severity-assessment-status");
     if (status?.textContent.startsWith("Loading ")) {
@@ -1270,6 +1656,7 @@ function addKlangRiverHighlight(map) {
       $("save-toast").hidden = false;
       return;
     }
+
     if (manualSeveritySelected === null && (!activeSeverityAssessment || !$("report-severity").value)) {
       await ensureSeverityAssessmentForSubmission();
     }
@@ -1304,6 +1691,7 @@ function addKlangRiverHighlight(map) {
     $("btn-view-on-map").hidden = false;
     renderHotspotMap();
     updateDashboard();
+    resetReportScreen();
   });
   $("btn-location-gps").addEventListener("click", () => {
     setLocationMode("gps");
@@ -1603,3 +1991,45 @@ function addKlangRiverHighlight(map) {
     }
   });
 })();
+
+function compressPhotoFile(file, maxSide = 960, quality = 0.68) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read image"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Could not decode image"));
+      img.onload = () => {
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const c = document.createElement("canvas");
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(c.toDataURL("image/jpeg", quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function spreadDuplicateCoords(reports) {
+  const seen = new Map();
+  return reports.map((r) => {
+    const key = `${Number(r.latitude).toFixed(4)},${Number(r.longitude).toFixed(4)}`;
+    const idx = seen.get(key) || 0;
+    seen.set(key, idx + 1);
+    if (idx === 0) return { report: r, lng: Number(r.longitude), lat: Number(r.latitude) };
+    const angle = idx * 2.399963;
+    const radiusDeg = 0.00016 * Math.sqrt(idx);
+    return {
+      report: r,
+      lng: Number(r.longitude) + Math.cos(angle) * radiusDeg,
+      lat: Number(r.latitude) + Math.sin(angle) * radiusDeg
+    };
+  });
+}
+
