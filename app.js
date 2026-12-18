@@ -153,17 +153,6 @@
     } catch (_) {}
   }
 
-    async function deleteReportFromCloud(reportId) {
-    if (!isCloudConfigured() || !reportId) return;
-    const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/reports?id=eq.${encodeURIComponent(String(reportId))}`,
-      {
-        method: "DELETE",
-        headers: supabaseHeaders({ Prefer: "return=minimal" })
-      }
-    );
-    if (!res.ok) throw new Error(`Report delete failed (${res.status})`);
-  }
 
 
   const isDeveloperAuthenticated = () => sessionStorage.getItem(DEV_SESSION_KEY) === "active";
@@ -240,19 +229,70 @@
   }
 
   function saveReports() { return setLocalStorageSafely(STORAGE_KEY, JSON.stringify(reports)); }
+   function storagePathFromPublicUrl(url) {
+    const marker = `/storage/v1/object/public/${SUPABASE_BUCKET}/`;
+    const idx = String(url || "").indexOf(marker);
+    if (idx === -1) return "";
+    return decodeURIComponent(String(url).slice(idx + marker.length).split("?")[0]);
+  }
+
+  async function deleteStoragePhoto(url) {
+    const path = storagePathFromPublicUrl(url);
+    if (!path) return;
+    const res = await fetch(
+      `${SUPABASE_URL}/storage/v1/object/${SUPABASE_BUCKET}/${path}`,
+      {
+        method: "DELETE",
+        headers: supabaseHeaders()
+      }
+    );
+    if (!res.ok && res.status !== 404) {
+      throw new Error(`Photo delete failed (${res.status})`);
+    }
+  }
+
+  async function deleteReportFromCloud(reportOrId) {
+    if (!isCloudConfigured() || !reportOrId) return;
+    const target = typeof reportOrId === "object" ? reportOrId : null;
+    const reportId = target ? target.id : reportOrId;
+    if (!reportId) return;
+
+    if (target) {
+      await Promise.all([
+        deleteStoragePhoto(target.beforePhoto),
+        deleteStoragePhoto(target.afterPhoto)
+      ]);
+    }
+
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/reports?id=eq.${encodeURIComponent(String(reportId))}`,
+      {
+        method: "DELETE",
+        headers: supabaseHeaders({ Prefer: "return=minimal" })
+      }
+    );
+    if (!res.ok) throw new Error(`Report delete failed (${res.status})`);
+  }
+
   function deleteReport(id) {
     if (!isDeveloperAuthenticated()) return;
+    const target = reports.find((report) => report.id === id) || id;
     reports = reports.filter((report) => report.id !== id);
     saveReports();
-    deleteReportFromCloud(removedId).catch((err) => {
-  console.error("Supabase delete failed:", err);
-});
-
+    deleteReportFromCloud(target).catch((err) => {
+      console.error("Supabase delete failed:", err);
+    });
+    const dialog = $("hotspot-dialog");
+    if (dialog && dialog.open) dialog.close();
+       if (typeof renderHotspotMap === "function") renderHotspotMap();
+    if (typeof updateDashboard === "function") updateDashboard();
   }
+
   function resetDemoData() {
     if (!isDeveloperAuthenticated()) return;
     reports = []; saveReports();
   }
+
 
   function haversineMeters(a, b) {
     const rad = (value) => value * Math.PI / 180;
@@ -2125,7 +2165,7 @@ if (cleanedSource) cleanedSource.setData(cleanedData);
       });
     }
   });
-})();
+
 
 function compressPhotoFile(file, maxSide = 960, quality = 0.68) {
   return new Promise((resolve, reject) => {
@@ -2167,4 +2207,5 @@ function spreadDuplicateCoords(reports) {
     };
   });
 }
+})();
 
