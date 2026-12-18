@@ -251,17 +251,21 @@
     }
   }
 
-  async function deleteReportFromCloud(reportOrId) {
+   async function deleteReportFromCloud(reportOrId) {
     if (!isCloudConfigured() || !reportOrId) return;
     const target = typeof reportOrId === "object" ? reportOrId : null;
     const reportId = target ? target.id : reportOrId;
     if (!reportId) return;
 
     if (target) {
-      await Promise.all([
-        deleteStoragePhoto(target.beforePhoto),
-        deleteStoragePhoto(target.afterPhoto)
-      ]);
+      try {
+        await Promise.all([
+          deleteStoragePhoto(target.beforePhoto),
+          deleteStoragePhoto(target.afterPhoto)
+        ]);
+      } catch (photoErr) {
+        console.warn("Storage delete skipped:", photoErr);
+      }
     }
 
     const res = await fetch(
@@ -273,6 +277,8 @@
     );
     if (!res.ok) throw new Error(`Report delete failed (${res.status})`);
   }
+
+
 
   function deleteReport(id) {
     if (!isDeveloperAuthenticated()) return;
