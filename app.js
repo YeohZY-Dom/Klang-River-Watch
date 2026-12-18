@@ -109,7 +109,7 @@
     const row = {
       id: String(report.id),
       timestamp: Number(report.timestamp) || Date.now(),
-      status: String(report.status || "uncleaned"),
+      status: String(report.status || "dirty"),
       category: String(report.category || "floating-trash"),
       severity: Number(report.severity) || 1,
       severityReason: String(report.severityReason || ""),
@@ -313,9 +313,14 @@
     return uncleaned.filter((report) => uncleaned.filter((other) => other.id !== report.id && haversineMeters(report, other) <= 500).length >= 2);
   }
 
-  function getConcentrationReports() {
-    return reports.filter((report) => report.status === "dirty" && reports.filter((other) => other.status === "dirty" && haversineMeters(report, other) <= 500).length >= 3);
+   function getConcentrationReports() {
+    const active = reports.filter((report) => report.status !== "cleaned");
+    return active.filter(
+      (report) =>
+        active.filter((other) => haversineMeters(report, other) <= 500).length >= 3
+    );
   }
+
 
   function formatPublished(value) {
     const date = new Date(value);
