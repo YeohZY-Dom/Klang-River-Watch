@@ -1457,6 +1457,17 @@ if (cleanedSource) cleanedSource.setData(cleanedData);
     };
   } else if (unmarkBtn) {
     unmarkBtn.hidden = true;
+      const delBtn =
+    $("btn-delete-report") ||
+    document.querySelector("#hotspot-dialog [data-action='delete']");
+  if (delBtn) {
+    delBtn.hidden = !isDeveloperAuthenticated();
+    delBtn.onclick = () => {
+      if (!isDeveloperAuthenticated()) return;
+      deleteReport(report.id);
+    };
+  }
+
   }
 
   }
@@ -1929,16 +1940,12 @@ if (cleanedSource) cleanedSource.setData(cleanedData);
     updateDashboard();
     syncReportToCloud(report).catch(() => {});
   });
-  $("btn-delete-report").addEventListener("click", () => {
-    if (!isDeveloperAuthenticated()) return;
-    const report = reports.find((item) => item.id === selectedReportId);
-    if (!report) return;
-    reports = reports.filter((item) => item.id !== selectedReportId);
-    if (!saveReports()) reports.push(report);
-    $("hotspot-dialog").close();
-    renderHotspotMap();
-    updateDashboard();
+    $("btn-delete-report").addEventListener("click", () => {
+    if (!isDeveloperAuthenticated() || !selectedReportId) return;
+    deleteReport(selectedReportId);
   });
+
+
   async function evaluateTrashSeverity(dataUrl, pixelData = null) {
     const defaultResult = createMetadataSeverityFallback(currentPhotoFileSize, currentPhotoAspectRatio);
     let timeoutId;
