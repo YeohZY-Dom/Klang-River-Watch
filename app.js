@@ -153,6 +153,18 @@
     } catch (_) {}
   }
 
+    async function deleteReportFromCloud(reportId) {
+    if (!isCloudConfigured() || !reportId) return;
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/reports?id=eq.${encodeURIComponent(String(reportId))}`,
+      {
+        method: "DELETE",
+        headers: supabaseHeaders({ Prefer: "return=minimal" })
+      }
+    );
+    if (!res.ok) throw new Error(`Report delete failed (${res.status})`);
+  }
+
 
   const isDeveloperAuthenticated = () => sessionStorage.getItem(DEV_SESSION_KEY) === "active";
 
