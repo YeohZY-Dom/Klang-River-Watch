@@ -625,7 +625,10 @@ function addKlangRiverHighlight(map) {
 
 
 
- function addConcentrationLayer() {
+ const ZONE_RADIUS_M = 500;
+  const ZONE_RIPPLE_MIN_PX = 18;
+  const ZONE_RIPPLE_SWEEP_PX = 52;
+function addConcentrationLayer() {
   if (!hotspotMap || hotspotMap.getSource("concentration-zones")) return;
 
   if (window._krwPulseRaf) {
@@ -648,9 +651,6 @@ function addKlangRiverHighlight(map) {
     return 2 * R * Math.asin(Math.sqrt(s));
   };
 
-  const ZONE_RADIUS_M = 500;
-  const ZONE_RIPPLE_MIN_PX = 18;
-  const ZONE_RIPPLE_SWEEP_PX = 52;
   const makeCircleRing = (center, radiusM = ZONE_RADIUS_M, steps = 64) => {
     const [lng, lat] = center;
     const dLat = (radiusM / 6371000) * (180 / Math.PI);
@@ -770,7 +770,7 @@ function addKlangRiverHighlight(map) {
       if (hotspotMap && hotspotMap.getLayer("concentration-zones-ripple")) {
         const t = ((now - start) % duration) / duration;
         const eased = 1 - (1 - t) ** 3;
-        const opacity = Math.sin(Math.PI * t) ** 1.2 * 0.72;
+        const opacity = Math.max(0, Math.sin(Math.PI * t)) ** 1.2 * 0.72;
         hotspotMap.setPaintProperty("concentration-zones-ripple", "circle-radius", ZONE_RIPPLE_MIN_PX + eased * ZONE_RIPPLE_SWEEP_PX);
         hotspotMap.setPaintProperty("concentration-zones-ripple", "circle-opacity", opacity);
       }
@@ -946,7 +946,7 @@ function addCleanedZoneLayer() {
       if (hotspotMap && hotspotMap.getLayer("cleaned-zones-ripple")) {
         const t = ((now - start) % duration) / duration;
         const eased = 1 - (1 - t) ** 3;
-        const opacity = Math.sin(Math.PI * t) ** 1.2 * 0.72;
+        const opacity = Math.max(0, Math.sin(Math.PI * t)) ** 1.2 * 0.72;
         hotspotMap.setPaintProperty("cleaned-zones-ripple", "circle-radius", ZONE_RIPPLE_MIN_PX + eased * ZONE_RIPPLE_SWEEP_PX);
         hotspotMap.setPaintProperty("cleaned-zones-ripple", "circle-opacity", opacity);
       }
