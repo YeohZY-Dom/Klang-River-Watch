@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "klang-river-watch-v2";
+const CACHE_NAME = "klang-river-watch-v3";
 const PRECACHE_URLS = [
   "./",
   "./index.html",

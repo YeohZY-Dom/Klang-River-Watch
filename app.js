@@ -974,7 +974,6 @@ function addCleanedZoneLayer() {
     });
   }
 function renderHotspotMap() {
-    loadReportsFromCloud();
   const filter = $("filter-status").value;
   renderLoggedEntries(filter);
   if (!hotspotMap) return;
@@ -1436,52 +1435,42 @@ if (cleanedSource) cleanedSource.setData(cleanedData);
     $("btn-mark-cleaned").disabled = report.status === "cleaned";
     $("btn-delete-report").hidden = !isDeveloperAuthenticated();
     if (typeof $("hotspot-dialog").showModal === "function") $("hotspot-dialog").showModal();
-    const detailDialog = $("hotspot-dialog");
-  let unmarkBtn = $("btn-dev-unmark-cleaned");
-  if (isDeveloperAuthenticated() && report.status === "cleaned") {
-    if (!unmarkBtn) {
-      unmarkBtn = document.createElement("button");
-      unmarkBtn.id = "btn-dev-unmark-cleaned";
-      unmarkBtn.type = "button";
-      unmarkBtn.textContent = "Unmark Cleaned (Dev)";
-      unmarkBtn.style.marginTop = "10px";
-      unmarkBtn.style.padding = "8px 12px";
-      unmarkBtn.style.border = "1px solid rgba(248, 113, 113, 0.7)";
-      unmarkBtn.style.background = "rgba(185, 28, 28, 0.25)";
-      unmarkBtn.style.color = "#fecaca";
-      unmarkBtn.style.cursor = "pointer";
-      detailDialog.appendChild(unmarkBtn);
+       const detailDialog = $("hotspot-dialog");
+    let unmarkBtn = $("btn-dev-unmark-cleaned");
+    if (isDeveloperAuthenticated() && report.status === "cleaned") {
+      if (!unmarkBtn) {
+        unmarkBtn = document.createElement("button");
+        unmarkBtn.id = "btn-dev-unmark-cleaned";
+        unmarkBtn.type = "button";
+        unmarkBtn.textContent = "Unmark Cleaned (Dev)";
+        unmarkBtn.style.marginTop = "10px";
+        unmarkBtn.style.padding = "8px 12px";
+        unmarkBtn.style.border = "1px solid rgba(248, 113, 113, 0.7)";
+        unmarkBtn.style.background = "rgba(185, 28, 28, 0.25)";
+        unmarkBtn.style.color = "#fecaca";
+        unmarkBtn.style.cursor = "pointer";
+        detailDialog.appendChild(unmarkBtn);
+      }
+      unmarkBtn.hidden = false;
+      unmarkBtn.onclick = () => {
+        if (!isDeveloperAuthenticated()) return;
+        const oldAfterPhoto = report.afterPhoto;
+        report.status = "dirty";
+        delete report.afterPhoto;
+        delete report.cleanedPhoto;
+        delete report.cleanedAt;
+        saveReports();
+        if (oldAfterPhoto) deleteStoragePhoto(oldAfterPhoto).catch(() => {});
+        syncReportToCloud(report).catch((err) => console.error("Supabase sync failed:", err));
+        renderHotspotMap();
+        updateDashboard();
+        openHotspotDialog(report);
+      };
+    } else if (unmarkBtn) {
+      unmarkBtn.hidden = true;
     }
-    unmarkBtn.hidden = false;
-    unmarkBtn.onclick = () => {
-      if (!isDeveloperAuthenticated()) return;
-      const sample = reports.find((r) => r && r.status && r.status !== "cleaned");
-      report.status = sample ? sample.status : "uncleaned";
-      delete report.afterPhoto;
-      delete report.cleanedPhoto;
-      delete report.cleanedAt;
-      localStorage.setItem("klangRiverWatchReports", JSON.stringify(reports));
-      syncReportToCloud(report).catch(() => {});
-      renderHotspotMap();
-      if (typeof updateDashboard === "function") updateDashboard();
-      openHotspotDialog(report);
-    };
-  } else if (unmarkBtn) {
-    unmarkBtn.hidden = true;
-      const delBtn =
-    $("btn-delete-report") ||
-    document.querySelector("#hotspot-dialog [data-action='delete']");
-  if (delBtn) {
-    delBtn.hidden = !isDeveloperAuthenticated();
-    delBtn.onclick = () => {
-      if (!isDeveloperAuthenticated()) return;
-      deleteReport(report.id);
-    };
   }
 
-  }
-
-  }
 
   function categoryLabel(category) {
     return ({
@@ -2170,8 +2159,10 @@ if (cleanedSource) cleanedSource.setData(cleanedData);
     return reports.filter((other) => other.status === "dirty" && haversineMeters(report, other) <= 500);
   }
 
-  renderJurisdictionIndicator();
-  loadReports(); setLocationMode("gps"); updateDeveloperControls(); updateDashboard(); initMaps(); renderLoggedEntries();
+    renderJurisdictionIndicator();
+  loadReports();
+  loadReportsFromCloud();
+  setLocationMode("gps"); updateDeveloperControls(); updateDashboard(); initMaps(); renderLoggedEntries();
   try {
     if (localStorage.getItem("krwWelcomeDismissed") !== "true") $("welcome-dialog").showModal();
   } catch (error) {
