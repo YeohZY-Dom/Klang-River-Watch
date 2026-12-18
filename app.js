@@ -244,6 +244,10 @@
     if (!isDeveloperAuthenticated()) return;
     reports = reports.filter((report) => report.id !== id);
     saveReports();
+    deleteReportFromCloud(removedId).catch((err) => {
+  console.error("Supabase delete failed:", err);
+});
+
   }
   function resetDemoData() {
     if (!isDeveloperAuthenticated()) return;
