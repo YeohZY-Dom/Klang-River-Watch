@@ -648,6 +648,9 @@ function addKlangRiverHighlight(map) {
     return 2 * R * Math.asin(Math.sqrt(s));
   };
 
+  const ZONE_RADIUS_M = 500;
+  const ZONE_RIPPLE_MIN_PX = 18;
+  const ZONE_RIPPLE_SWEEP_PX = 52;
   const makeCircleRing = (center, radiusM = ZONE_RADIUS_M, steps = 64) => {
     const [lng, lat] = center;
     const dLat = (radiusM / 6371000) * (180 / Math.PI);
@@ -708,7 +711,7 @@ function addKlangRiverHighlight(map) {
       const mergedPolys = groups.map((g) => ({
         type: "Feature",
         properties: { count: g.pts.length },
-        geometry: { type: "Polygon", coordinates: [makeCircleRing(g.center, 500)] }
+        geometry: { type: "Polygon", coordinates: [makeCircleRing(g.center, ZONE_RADIUS_M)] }
       }));
       const mergedPoints = groups.map((g) => ({
         type: "Feature",
@@ -738,7 +741,7 @@ function addKlangRiverHighlight(map) {
     type: "circle",
     source: "concentration-zones-points",
     paint: {
-      "circle-radius": 14,
+      "circle-radius": ZONE_RIPPLE_MIN_PX,
       "circle-color": "#ff3b30",
       "circle-blur": 0.65,
       "circle-opacity": 0
@@ -768,7 +771,7 @@ function addKlangRiverHighlight(map) {
         const t = ((now - start) % duration) / duration;
         const eased = 1 - (1 - t) ** 3;
         const opacity = Math.sin(Math.PI * t) ** 1.2 * 0.72;
-        hotspotMap.setPaintProperty("concentration-zones-ripple", "circle-radius", 12 + eased * 40);
+        hotspotMap.setPaintProperty("concentration-zones-ripple", "circle-radius", ZONE_RIPPLE_MIN_PX + eased * ZONE_RIPPLE_SWEEP_PX);
         hotspotMap.setPaintProperty("concentration-zones-ripple", "circle-opacity", opacity);
       }
       window._krwPulseRaf = requestAnimationFrame(tick);
@@ -800,9 +803,6 @@ function getCleanedZoneReports() {
   );
 }
 
-  const ZONE_RADIUS_M = 500;
-  const ZONE_RIPPLE_MIN_PX = 18;
-  const ZONE_RIPPLE_SWEEP_PX = 52;
 
 function addCleanedZoneLayer() {
   if (!hotspotMap || hotspotMap.getSource("cleaned-zones")) return;
@@ -886,7 +886,7 @@ function addCleanedZoneLayer() {
       const mergedPolys = groups.map((g) => ({
         type: "Feature",
         properties: { count: g.pts.length },
-        geometry: { type: "Polygon", coordinates: [makeCircleRing(g.center, 500)] }
+        geometry: { type: "Polygon", coordinates: [makeCircleRing(g.center, ZONE_RADIUS_M)] }
       }));
       const mergedPoints = groups.map((g) => ({
         type: "Feature",
@@ -916,7 +916,7 @@ function addCleanedZoneLayer() {
     type: "circle",
     source: "cleaned-zones-points",
     paint: {
-      "circle-radius": 28,
+      "circle-radius": ZONE_RIPPLE_MIN_PX,
       "circle-color": "#22c55e",
       "circle-blur": 0.6,
       "circle-opacity": 0
@@ -947,7 +947,7 @@ function addCleanedZoneLayer() {
         const t = ((now - start) % duration) / duration;
         const eased = 1 - (1 - t) ** 3;
         const opacity = Math.sin(Math.PI * t) ** 1.2 * 0.72;
-        hotspotMap.setPaintProperty("cleaned-zones-ripple", "circle-radius", 24 + eased * 64);
+        hotspotMap.setPaintProperty("cleaned-zones-ripple", "circle-radius", ZONE_RIPPLE_MIN_PX + eased * ZONE_RIPPLE_SWEEP_PX);
         hotspotMap.setPaintProperty("cleaned-zones-ripple", "circle-opacity", opacity);
       }
       window._krwCleanedPulseRaf = requestAnimationFrame(tick);
