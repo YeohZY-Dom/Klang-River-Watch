@@ -52,12 +52,13 @@
   }
 
   function supabaseHeaders(extra = {}) {
-    const headers = { apikey: SUPABASE_ANON_KEY, ...extra };
-    if (SUPABASE_ANON_KEY.startsWith("eyJ")) {
-      headers.Authorization = `Bearer ${SUPABASE_ANON_KEY}`;
-    }
-    return headers;
-  }
+  return {
+    apikey: SUPABASE_ANON_KEY,
+    Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+    ...extra
+  };
+}
+
 
   function shrinkDataUrl(dataUrl, maxSide = 960, quality = 0.68) {
     return new Promise((resolve) => {
@@ -97,8 +98,13 @@
 
   async function syncReportToCloud(report) {
     if (!isCloudConfigured() || !report) return;
-    report.beforePhoto = await uploadDataUrlIfNeeded(report.beforePhoto, `${report.id}-before`);
-    report.afterPhoto = await uploadDataUrlIfNeeded(report.afterPhoto, `${report.id}-after`);
+    try {
+      report.beforePhoto = await uploadDataUrlIfNeeded(report.beforePhoto, `${report.id}-before`);
+      report.afterPhoto = await uploadDataUrlIfNeeded(report.afterPhoto, `${report.id}-after`);
+    } catch (photoErr) {
+      console.warn("Photo upload skipped:", photoErr);
+    }
+
 
     const row = {
       id: String(report.id),
