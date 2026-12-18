@@ -648,7 +648,7 @@ function addKlangRiverHighlight(map) {
     return 2 * R * Math.asin(Math.sqrt(s));
   };
 
-  const makeCircleRing = (center, radiusM = 500, steps = 64) => {
+  const makeCircleRing = (center, radiusM = ZONE_RADIUS_M, steps = 64) => {
     const [lng, lat] = center;
     const dLat = (radiusM / 6371000) * (180 / Math.PI);
     const dLng = dLat / Math.cos(toRad(lat));
@@ -800,6 +800,10 @@ function getCleanedZoneReports() {
   );
 }
 
+  const ZONE_RADIUS_M = 500;
+  const ZONE_RIPPLE_MIN_PX = 18;
+  const ZONE_RIPPLE_SWEEP_PX = 52;
+
 function addCleanedZoneLayer() {
   if (!hotspotMap || hotspotMap.getSource("cleaned-zones")) return;
 
@@ -822,7 +826,7 @@ function addCleanedZoneLayer() {
     return 2 * 6371000 * Math.asin(Math.sqrt(s));
   };
 
-  const makeCircleRing = (center, radiusM = 500, steps = 64) => {
+  const makeCircleRing = (center, radiusM = ZONE_RADIUS_M, steps = 64) => {
     const [lng, lat] = center;
     const dLat = (radiusM / 6371000) * (180 / Math.PI);
     const dLng = dLat / Math.cos(toRad(lat));
