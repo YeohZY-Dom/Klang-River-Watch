@@ -625,9 +625,9 @@ function addKlangRiverHighlight(map) {
 
 
 
- const ZONE_RADIUS_M = 500;
-  const ZONE_RIPPLE_MIN_PX = 18;
-  const ZONE_RIPPLE_SWEEP_PX = 52;
+const ZONE_RADIUS_M = 500;
+const ZONE_RIPPLE_MIN_PX = 18;
+const ZONE_RIPPLE_SWEEP_PX = 52;
 function addConcentrationLayer() {
   if (!hotspotMap || hotspotMap.getSource("concentration-zones")) return;
 
